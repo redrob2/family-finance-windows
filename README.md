@@ -71,5 +71,10 @@ Needs Python 3.14 and Node 24.
     venv\Scripts\python windows\launch.py --home C:\family-finance-dev
 
 The installer is built by `windows/build.py` and `windows/installer.iss` (Inno Setup). Pushing
-a tag that matches `windows/version.txt`, such as `v1.1.0`, makes GitHub test it, build it,
+a tag that matches `windows/version.txt`, such as `v1.1.1`, makes GitHub test it, build it,
 check that it installs and runs, and publish it as a release.
+
+## License
+
+[MIT](LICENSE). The installer also contains Python, Node.js and open-source packages under
+their own licenses, which are included with them.
