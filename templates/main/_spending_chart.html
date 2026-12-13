@@ -1,0 +1,58 @@
+{# One spending chart. view: share / donut / stacked / lines / compare. d: spending.explore() rows with urls. #}
+{% macro legend(series) -%}
+<ul class="legend" aria-label="Legend">{% for s in series %}<li><span class="swatch {{ s.cls }}"></span>{% if s.url %}<a href="{{ s.url }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</li>{% endfor %}</ul>
+{%- endmacro %}
+
+{% macro share_rows(rows, limit=None) -%}
+{% set shown = (rows | selectattr('total', 'gt', 0) | list) %}
+{% set top = (shown | map(attribute='total') | max) if shown else 0 %}
+<div class="segbar viz-rows" aria-hidden="true">{% for r in shown %}<span class="seg {{ r.slot }}" data-width="{{ '%.2f' | format(r.share * 100) }}" data-tip="{{ r.name }}: {{ '%.0f' | format(r.share * 100) }}%"{% if r.url %} data-href="{{ r.url }}"{% endif %}></span>{% endfor %}</div>
+<div class="rank-list viz-rows" role="list">
+{% for r in shown[:limit] %}
+  <div class="rank-row" role="listitem" data-tip="{{ r.name }}: {{ r.total | money(false) }} ({{ '%.0f' | format(r.share * 100) }}% of the total)"{% if r.url %} data-href="{{ r.url }}"{% endif %}>
+    <span class="swatch {{ r.slot }}" aria-hidden="true"></span>
+    <span>{% if r.url %}<a href="{{ r.url }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</span>
+    <span class="rank-track"><span class="rank-fill" data-width="{{ '%.2f' | format(r.total / top * 100 if top else 0) }}"></span></span>
+    <span class="num">{{ r.total | money(false) }}</span>
+    <span class="num muted share">{{ '%.0f' | format(r.share * 100) }}%</span>
+  </div>
+{% endfor %}
+</div>
+{% if limit and shown | length > limit %}<p class="muted small">and {{ shown | length - limit }} more</p>{% endif %}
+{%- endmacro %}
+
+{% macro compare_rows(rows, limit=None) -%}
+{% set top = [(rows | map(attribute='total') | max) or 0, (rows | map(attribute='prev') | map('default', 0, true) | max) or 0] | max %}
+<ul class="legend"><li><span class="swatch s1"></span>This period</li><li><span class="swatch prev-swatch"></span>The same length before</li></ul>
+<div class="rank-list viz-rows" role="list">
+{% for r in rows[:limit] %}
+  <div class="rank-row" role="listitem" data-tip="{{ r.name }}: {{ r.total | money(false) }} now, {{ (r.prev or 0) | money(false) }} before"{% if r.url %} data-href="{{ r.url }}"{% endif %}>
+    <span class="swatch {{ r.slot }}" aria-hidden="true"></span>
+    <span>{% if r.url %}<a href="{{ r.url }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</span>
+    <span class="rank-pair">
+      <span class="rank-track"><span class="rank-fill" data-width="{{ '%.2f' | format([r.total, 0] | max / top * 100 if top else 0) }}"></span></span>
+      <span class="rank-track"><span class="rank-fill prev" data-width="{{ '%.2f' | format([r.prev or 0, 0] | max / top * 100 if top else 0) }}"></span></span>
+    </span>
+    <span class="num">{{ r.total | money(false) }}</span>
+    <span class="num share {{ 'up' if r.change and r.change > 2500 else ('down' if r.change and r.change < -2500 else 'muted') }}">{% if r.change is none %}—{% elif r.change > 0 %}▲{% elif r.change < 0 %}▼{% endif %}</span>
+  </div>
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro body(view, d, chart, limit=None) -%}
+{% if not d.rows %}
+  <p class="muted">No spending in this period.</p>
+{% elif view == 'share' %}
+  {{ share_rows(d.rows, limit) }}
+{% elif view == 'compare' %}
+  {% if d.prev_total is none %}<p class="muted">"All time" has nothing before it to compare with. Pick another period.</p>
+  {% else %}{{ compare_rows(d.rows, limit) }}{% endif %}
+{% elif view == 'donut' %}
+  {{ legend(d.donut) }}
+  <figure class="chart">{{ chart }}</figure>
+{% else %}
+  {{ legend(d.series) }}
+  <figure class="chart">{{ chart }}</figure>
+{% endif %}
+{%- endmacro %}

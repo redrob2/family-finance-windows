@@ -1,0 +1,15 @@
+<div class="sync-status">
+  {% if last_run %}
+    <span class="status-dot {{ 'ok' if last_run.status == 'ok' else ('running' if last_run.status == 'running' else 'bad') }}" aria-hidden="true"></span>
+    {% if last_run.status == 'running' %}Syncing with Actual…
+    {% elif last_run.status == 'ok' %}Synced {{ last_run.finished_at | local_time }}
+    {% else %}Last sync failed: {{ last_run.message }}{% endif %}
+  {% else %}Not synced yet{% endif %}
+  <form method="post" action="{{ url_for('settings.sync_now') }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn small" type="submit">Sync now</button>
+  </form>
+</div>
+{% if last_run and last_run.status == 'ok' and last_run.message %}
+<div class="notice notice-warning">{{ last_run.message }}</div>
+{% endif %}

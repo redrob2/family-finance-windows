@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Claude · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+<div class="grid-2">
+<section class="card">
+  <h2>Claude</h2>
+  <p class="muted">Monthly reports, questions about your money, and plain-English explanations of alerts and unclear charges. Uses your own Anthropic API key ({{ model }}).</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="ai_enabled" {% if cfg.enabled %}checked{% endif %}> Use Claude</label>
+    <label>Anthropic API key
+      <input type="password" name="anthropic_key" value="{{ keep if has_key else '' }}" autocomplete="new-password">
+      <small>console.anthropic.com → API keys. Stored encrypted. A key in its own workspace with a spending limit is a good extra guard.</small>
+    </label>
+    <fieldset>
+      <legend>Features</legend>
+      <label class="check"><input type="checkbox" name="ai_report" {% if cfg.report %}checked{% endif %}> Monthly report</label>
+      <label class="check"><input type="checkbox" name="ai_report_ha" {% if cfg.report_ha %}checked{% endif %}> … send its headline to phones (Home Assistant)</label>
+      <label class="check"><input type="checkbox" name="ai_report_email" {% if cfg.report_email %}checked{% endif %}> … email it (follows the email "include details" setting)</label>
+      <label class="check"><input type="checkbox" name="ai_ask" {% if cfg.ask %}checked{% endif %}> Ask a question</label>
+      <label class="check"><input type="checkbox" name="ai_explain" {% if cfg.explain %}checked{% endif %}> Explain alerts and transactions</label>
+      <label class="check"><input type="checkbox" name="ai_autofill" {% if cfg.autofill %}checked{% endif %}> ✨ Suggest values on the planning form</label>
+      <label class="check"><input type="checkbox" name="ai_categorize" {% if cfg.categorize %}checked{% endif %}> Suggest categories for uncategorized purchases</label>
+      <small class="check-help">Sends each uncategorized purchase's date, amount and bank description (plus your category names and past choices). Suggestions wait on the Review page; nothing changes in Actual until you approve. Also sorts receipt items the app doesn't recognize (store, department and item names only) and reads receipt photos you upload on Review (the photo is sent to Claude and not kept).</small>
+    </fieldset>
+    <fieldset>
+      <legend>Privacy</legend>
+      <label class="check"><input type="checkbox" name="ai_merchants" {% if cfg.merchants %}checked{% endif %}> Include merchant names</label>
+      <small>Off: Claude only sees totals by category and month. On: also the top merchants and recurring charges, which makes answers like "which subscriptions could we cut?" possible. Account names and numbers are never sent.</small>
+    </fieldset>
+    <label>Monthly spending cap ($) <input name="ai_cap" value="{{ '%g' | format(cfg.cap) }}" inputmode="decimal">
+      <small>Calls stop for the rest of the month once estimated spending reaches this. A monthly report is usually well under $0.50.</small></label>
+    <div class="row wrap">
+      <button class="btn" name="action" value="test">Test</button>
+      <button class="btn primary" name="action" value="save">Save</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Usage this month</h2>
+  <p><strong>${{ '%.2f' | format(spent) }}</strong> of ${{ '%.2f' | format(cfg.cap) }} (estimated from token counts).</p>
+  <table class="small">
+    <thead><tr><th>When</th><th>For</th><th>Who</th><th class="r">Tokens in / out</th><th class="r">Cost</th></tr></thead>
+    <tbody>
+    {% for c in calls %}
+      <tr>
+        <td class="nowrap">{{ c.at | local_time }}</td>
+        <td>{{ c.feature }}{% if not c.ok %} <span class="tag bad">{{ c.error }}</span>{% endif %}</td>
+        <td>{{ c.user.display_name if c.user else 'scheduled' }}</td>
+        <td class="r num">{{ '{:,}'.format(c.input_tokens) }} / {{ '{:,}'.format(c.output_tokens) }}</td>
+        <td class="r num">${{ '%.3f' | format(c.cost_cents / 100) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No calls yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Only sizes and costs are logged here, not what was asked or answered (questions and answers are kept on the Ask page).</p>
+</section>
+</div>
+{% endblock %}

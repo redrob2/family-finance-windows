@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+{% block title %}Household · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+
+<section class="tiles">
+  <div class="tile">
+    <div class="tile-label">Pets</div>
+    <div class="tile-value">{{ summary.pets | length }}</div>
+    <div class="tile-sub">{{ summary.seniors }} senior{{ 's' if summary.seniors != 1 }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Estimated pet costs</div>
+    <div class="tile-value">{{ (summary.yearly * 100) | money(false) }}<span class="unit">/yr</span></div>
+    <div class="tile-sub">spent last 12 months: {{ spent.total | money(false) }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Vet emergency reserve</div>
+    <div class="tile-value">{{ (summary.reserve * 100) | money(false) }}</div>
+    <div class="tile-sub">suggested, on top of the emergency fund</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Critical documents</div>
+    <div class="tile-value">{{ done }} / {{ total }}</div>
+    <div class="tile-sub">{{ 'all set' if done == total else 'see the checklist below' }}</div>
+  </div>
+</section>
+
+{% if summary.pets %}
+<section class="card">
+  <h2>Pets</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="update_pets">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Age</th><th>Weight (lb)</th><th>Size</th><th>Typical life</th><th>Cost/yr ($)</th><th>Notes</th><th></th></tr></thead>
+      <tbody>
+      {% for p in summary.pets %}{% set i = loop.index0 %}
+        <tr>
+          <td><strong>{{ p.name }}</strong>{% if p.senior %} <span class="tag guess">senior</span>{% endif %}</td>
+          <td><input name="age_{{ i }}" value="{{ p.age if p.age is not none else '' }}" inputmode="numeric" size="3" aria-label="{{ p.name }}'s age"></td>
+          <td><input name="weight_{{ i }}" value="{{ '%g' | format(p.weight) if p.weight else '' }}" inputmode="decimal" size="4" aria-label="{{ p.name }}'s weight"></td>
+          <td class="small">{{ p.size }}</td>
+          <td class="small">{{ p.lifespan[0] }}–{{ p.lifespan[1] }} yrs{% if p.remaining %}<div class="muted">about {{ p.remaining[0] }}–{{ p.remaining[1] }} more</div>{% endif %}</td>
+          <td><input name="cost_{{ i }}" value="{{ '%g' | format(p.yearly) if p.custom_cost else '' }}" placeholder="{{ p.estimate }}" inputmode="decimal" size="6" aria-label="{{ p.name }}'s yearly cost"></td>
+          <td><input name="notes_{{ i }}" value="{{ p.notes }}" placeholder="meds, conditions…" aria-label="Notes for {{ p.name }}"></td>
+          <td><button class="btn small" form="remove-{{ i }}" type="submit" data-confirm="Remove {{ p.name }}?">Remove</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="row wrap top-gap">
+      <label class="inline-label">Pet budget in retirement ($/yr) <input name="pets_in_retirement" value="{{ '%g' | format(pets_in_retirement) }}" inputmode="decimal" size="7"></label>
+      <button class="btn primary" type="submit">Save</button>
+    </div>
+    <p class="muted small">Leave cost blank to use the estimate (shown greyed). The retirement budget is added to retirement spending in the plan, if you expect to keep having dogs then. Today's pets' costs before retirement come out of pay, like other spending.</p>
+  </form>
+  {% for p in summary.pets %}
+  <form method="post" id="remove-{{ loop.index0 }}" class="hidden-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="remove_pet"><input type="hidden" name="index" value="{{ loop.index0 }}">
+  </form>
+  {% endfor %}
+</section>
+
+<div class="grid-2">
+<section class="card">
+  <h2>What this means for planning</h2>
+  <ul class="plain-list">
+    {% if summary.seniors %}<li><strong>{{ summary.seniors }} of {{ summary.pets | length }} are seniors.</strong> Senior dogs average more vet visits, bloodwork and medications, and larger dogs reach that stage sooner. The estimates use about 1.5× the adult cost for seniors.</li>{% endif %}
+    {% set giants = summary.pets | selectattr('size_key', 'equalto', 'giant') | list %}
+    {% if giants %}<li><strong>{{ giants | map(attribute='name') | join(', ') }}</strong>: giant breeds have the shortest typical lifespans and the highest costs per visit (medication is dosed by weight, and surgery and anesthesia cost more).</li>{% endif %}
+    <li><strong>Vet emergency reserve: {{ (summary.reserve * 100) | money(false) }}.</strong> One unexpected surgery or emergency visit commonly runs $2,000–$8,000. Keeping this aside (or in pet insurance) keeps a vet bill from touching the emergency fund or a credit card.
+      {% if months is not none %}You have about {{ (cash * 100) | money(false) }} in cash, {{ '%.1f' | format(months) }} months of spending; {% if cash >= monthly_spend * 3 + summary.reserve %}that covers 3 months plus the reserve.{% else %}3 months plus the reserve would be {{ ((monthly_spend * 3 + summary.reserve) * 100) | money(false) }}.{% endif %}{% endif %}</li>
+    <li><strong>Pet insurance</strong> for older dogs usually costs more and excludes pre-existing conditions, so for seniors a dedicated savings reserve is often the more practical choice. For a new puppy, insurance enrolled young covers the most.</li>
+    <li><strong>End of life</strong> (euthanasia, cremation) typically costs $300–$1,000 per pet, more for giant breeds or at an emergency clinic.</li>
+  </ul>
+</section>
+<section class="card">
+  <h2>Pet spending in Actual (12 months)</h2>
+  {% if spent.top %}
+  <table class="num small">
+    <tbody>{% for name, amount in spent.top %}<tr><td>{{ name }}</td><td>{{ amount | money(false) }}</td></tr>{% endfor %}
+      <tr><td><strong>Total</strong></td><td><strong>{{ spent.total | money(false) }}</strong></td></tr></tbody>
+  </table>
+  <p class="muted small">Found from {{ 'pet/vet categories and ' if spent.categories else '' }}known pet stores, vets and pet insurers. {% if not spent.categories %}A "Pets" category in Actual makes this complete.{% endif %}</p>
+  {% else %}
+  <p class="muted">No pet spending found yet. A "Pets" or "Vet" category in Actual (or purchases at Chewy, Petco, vets…) shows up here.</p>
+  {% endif %}
+</section>
+</div>
+{% endif %}
+
+<section class="card narrow">
+  <h2>{{ 'Add a pet' if summary.pets else 'Add your pets' }}</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add_pet">
+    <div class="grid-3">
+      <label>Name <input name="name" required></label>
+      <label>Kind <select name="kind"><option value="dog">Dog</option><option value="cat">Cat</option><option value="other">Other</option></select></label>
+      <label>Age (years) <input name="age" inputmode="numeric" required></label>
+      <label>Weight (lb) <input name="weight_lb" inputmode="decimal"></label>
+      <label>Cost per year ($) <input name="annual_cost" inputmode="decimal" placeholder="estimate"></label>
+      <label>Notes <input name="notes" placeholder="meds, conditions…"></label>
+    </div>
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Critical documents and coverage</h2>
+    {% if critical.reviewed %}<span class="muted small">last reviewed {{ critical.reviewed }}</span>{% endif %}
+  </div>
+  <p class="muted small">Just checkmarks: no policy numbers or documents are stored. Review once a year and after any big change.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="checklist">
+    <div class="grid-2">
+    {% for p in people %}{% set i = loop.index0 %}
+      <fieldset>
+        <legend>{{ p.name or 'Person' }}</legend>
+        {% for key, label, help in person_items %}
+        <label class="check"><input type="checkbox" name="p{{ i }}_{{ key }}" {% if critical.get('p' ~ i ~ '_' ~ key) %}checked{% endif %}> {{ label }}</label>
+        <small class="check-help">{{ help }}</small>
+        {% endfor %}
+        <label class="top-gap">Life insurance coverage ($) <input name="p{{ i }}_life_amount" value="{{ '%g' | format(critical.get('p' ~ i ~ '_life_amount')) if critical.get('p' ~ i ~ '_life_amount') else '' }}" inputmode="decimal"></label>
+      </fieldset>
+    {% endfor %}
+    </div>
+    <fieldset>
+      <legend>Household</legend>
+      {% for key, label, help in household_items %}
+      <label class="check"><input type="checkbox" name="{{ key }}" {% if critical.get(key) %}checked{% endif %}> {{ label }}</label>
+      {% if help %}<small class="check-help">{{ help }}</small>{% endif %}
+      {% endfor %}
+    </fieldset>
+    <div><button class="btn primary" type="submit">Save checklist</button></div>
+  </form>
+</section>
+
+<p class="muted small">Planning for children's college instead? <a href="{{ url_for('plan.college') }}">College goals</a>.</p>
+{% endblock %}

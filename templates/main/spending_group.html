@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}{{ group.name }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ group.name }}</h1>
+  <a class="small" href="{{ url_for('main.dashboard') }}">← Dashboard</a>
+</div>
+<p class="muted">Spending in each {{ group.name }} category. Split purchases (Amazon and Wegmans receipts you approved) count in each part's category. {% if covered %}"Typical" is the average of the {{ covered }} full month{{ 's' if covered != 1 }} before last month.{% else %}"Typical" fills in after two full months of history.{% endif %} Click a category for its merchants and items.</p>
+
+<section class="card">
+  <div class="table-wrap">
+  <table class="num compare">
+    <thead><tr><th>Category</th><th class="nowrap">Last 12 months</th><th>This month</th><th>Last month</th><th>Typical</th><th>Change</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="plain" href="{{ url_for('main.spending_category', category_id=r.key) }}">{{ r.name }}</a></td>
+        <td>{{ r.spark }}</td>
+        <td>{{ r.this | money(false) }}</td>
+        <td>{{ r.last | money(false) }}</td>
+        <td>{{ r.avg | money(false) }}</td>
+        <td class="{{ 'up' if r.up else ('down' if r.change is not none and r.change < -2500 else '') }}">
+          {% if r.change is none %}—{% else %}{% if r.change > 0 %}▲ {% elif r.change < 0 %}▼ {% endif %}{{ r.change | abs | money(false) }}{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">No spending in this group in the last 12 months.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if rows %}
+    <tfoot><tr><th>Total</th><th></th>
+      <th>{{ rows | sum(attribute='this') | money(false) }}</th>
+      <th>{% if rows[0].last is not none %}{{ rows | sum(attribute='last') | money(false) }}{% else %}—{% endif %}</th>
+      <th>{% if rows[0].avg is not none %}{{ rows | sum(attribute='avg') | money(false) }}{% else %}—{% endif %}</th><th></th></tr></tfoot>
+    {% endif %}
+  </table>
+  </div>
+  <p class="muted small">The faint last bar is this month so far. ▲ in red: last month was more than $25 and 15% above typical.</p>
+</section>
+{% endblock %}

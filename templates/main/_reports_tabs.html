@@ -1,0 +1,6 @@
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  <a href="{{ url_for('main.year_end') }}" {% if ep == 'main.year_end' %}aria-current="page"{% endif %}>Year-end summary</a>
+  <a href="{{ url_for('main.tags') }}" {% if ep in ('main.tags', 'main.tag') %}aria-current="page"{% endif %}>Tags</a>
+  <a href="{{ url_for('main.history_check') }}" {% if ep == 'main.history_check' %}aria-current="page"{% endif %}>History check</a>
+</nav>

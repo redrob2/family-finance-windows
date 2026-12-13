@@ -1,0 +1,10 @@
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  <a href="{{ url_for('plan.retirement') }}" {% if ep == 'plan.retirement' %}aria-current="page"{% endif %}>Retirement</a>
+  <a href="{{ url_for('plan.scenarios') }}" {% if ep == 'plan.scenarios' %}aria-current="page"{% endif %}>Scenarios</a>
+  <a href="{{ url_for('plan.debts') }}" {% if ep == 'plan.debts' %}aria-current="page"{% endif %}>Debts</a>
+  <a href="{{ url_for('plan.household') }}" {% if ep == 'plan.household' %}aria-current="page"{% endif %}>Household</a>
+  {% if has_college_goals or ep == 'plan.college' %}<a href="{{ url_for('plan.college') }}" {% if ep == 'plan.college' %}aria-current="page"{% endif %}>College</a>{% endif %}
+  <a href="{{ url_for('plan.profile') }}" {% if ep == 'plan.profile' %}aria-current="page"{% endif %}>Your details</a>
+</nav>
+<p class="muted small">Estimates from your numbers and stated assumptions, to help you compare choices. Not personal financial advice.</p>

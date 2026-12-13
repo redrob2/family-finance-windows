@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}#{{ tag }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>#{{ tag }}</h1>
+  <a class="small" href="{{ url_for('main.tags') }}">← Tags</a>
+</div>
+<div class="tiles">
+  <div class="tile"><div class="tile-label">Spent</div><div class="tile-value">{{ total | money(false) }}</div>
+    <div class="tile-sub">{{ txns | length }} purchase{{ 's' if txns | length != 1 }}</div></div>
+</div>
+
+{% if by_cat %}
+<section class="card narrow">
+  <h2>By category</h2>
+  <table>
+    <tbody>
+    {% for name, amount in by_cat %}<tr><td>{{ name }}</td><td class="r num">{{ amount | money }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Purchases</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Date</th><th>Payee</th><th>Category</th><th>Notes</th><th class="r">Amount</th></tr></thead>
+    <tbody>
+    {% for r in txns %}
+      <tr>
+        <td class="nowrap">{{ r.t.date.strftime('%b %d, %Y') }}</td>
+        <td>{{ r.t.payee_name or r.t.imported_payee or '' }}</td>
+        <td class="muted">{{ r.category }}</td>
+        <td class="muted small">{{ r.t.notes or '' }}</td>
+        <td class="r num">{{ r.t.amount | money }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">Nothing has this tag.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

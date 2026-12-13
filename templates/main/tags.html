@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Tags · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Tags</h1>
+  <form method="get" class="row">
+    <label class="small">Show <select name="year" data-autosubmit>
+      <option value="all" {% if year == 'all' %}selected{% endif %}>All time</option>
+      {% for y in years %}<option value="{{ y }}" {% if year == y | string %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </select></label>
+  </form>
+</div>
+{% include 'main/_reports_tabs.html' %}
+<p class="muted">Spending that cuts across categories: a trip, the dogs, a project. Add a tag in Actual by typing it in a transaction's notes, like <code>#vacation</code> or <code>#dogs</code> (a tag on a split counts for every part). Totals appear here after the next sync. Refunds with the tag are subtracted.</p>
+
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Tag</th><th class="r">Spent</th><th class="r">Purchases</th><th>From</th><th>To</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('main.tag', tag=r.tag) }}">#{{ r.tag }}</a></td>
+        <td class="r num">{{ r.spent | money }}</td>
+        <td class="r num">{{ r.count }}</td>
+        <td class="nowrap">{{ r.first.strftime('%b %d, %Y') }}</td>
+        <td class="nowrap">{{ r.last.strftime('%b %d, %Y') }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No tagged purchases{% if year != 'all' %} in {{ year }}{% endif %} yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}Backups · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+<div class="grid-2">
+<section class="card">
+  <h2>Backups outside appdata</h2>
+  <p class="muted">The app already copies its database inside appdata before each update. This adds a daily encrypted copy of the database and its keys to a folder on another share or disk, so losing the appdata folder doesn't lose your history, settings and plan.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save">
+    <label class="check"><input type="checkbox" name="backup_enabled" {% if cfg.enabled %}checked{% endif %}> Back up once a day</label>
+    <label>Backups folder{% if not desktop %} (inside the container){% endif %}
+      <input name="backup_dir" value="{{ cfg.dir }}">
+      {% if desktop %}<small>Any folder outside the app's data folder, ideally on another drive. Files are encrypted, so a synced folder like OneDrive is fine for backups.</small>{% else %}<small>On Unraid this is the "Backups folder" path in the container's settings (Docker tab → Edit), mapped to /backups. Pick a share on a different disk or pool from appdata.</small>{% endif %}
+    </label>
+    <label>Keep the newest
+      <input name="backup_keep" value="{{ cfg.keep }}" inputmode="numeric" class="short"> <small>backups</small>
+    </label>
+    <fieldset>
+      <legend>Backup passphrase{% if cfg.has_key %} (set){% endif %}</legend>
+      <label>{% if cfg.has_key %}New passphrase (leave empty to keep the current one){% else %}Passphrase{% endif %}
+        <input type="password" name="passphrase" autocomplete="new-password"></label>
+      <label>Again <input type="password" name="confirm" autocomplete="new-password"></label>
+      <small>At least 12 characters; a few random words works well. <strong>Save it in your password manager:</strong> it isn't stored anywhere, and a backup can't be opened without it. Changing it only affects new backups; older ones keep the passphrase they were made with.</small>
+    </fieldset>
+    <button class="btn primary" type="submit">Save</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Status</h2>
+  {% if problem and cfg.enabled %}<p class="notice notice-error">{{ problem }}</p>{% endif %}
+  <dl class="facts">
+    <dt>Last good backup</dt><dd>{{ cfg.last_ok.replace('T', ' ') if cfg.last_ok else 'never' }}{% if cfg.last_file %} <span class="muted small">· {{ cfg.last_file }}</span>{% endif %}</dd>
+    {% if cfg.last_error %}<dt>Last problem</dt><dd class="up">{{ cfg.last_error }}</dd>{% endif %}
+  </dl>
+  {% if cfg.has_key %}
+  <form method="post" class="top-gap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="now">
+    <button class="btn" type="submit">Back up now</button>
+  </form>
+  {% endif %}
+  {% if files %}
+  <h3 class="top-gap">In the folder</h3>
+  <table class="small">
+    <tbody>
+    {% for name, size in files %}<tr><td>{{ name }}</td><td class="r num">{{ '%.1f' | format(size / 1000000) }} MB</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <h3 class="top-gap">Restoring</h3>
+  {% if desktop %}
+  <ol class="small">
+    <li>Install the app if needed, then close its window.</li>
+    <li>Open Windows Terminal and run (with your own backup file at the end):<br>
+      <code>&amp; "$env:LOCALAPPDATA\Programs\Family Finance\python\python.exe" "$env:LOCALAPPDATA\Programs\Family Finance\app\windows\launch.py" --installed --restore "D:\Backups\FILE.ffbk"</code></li>
+    <li>Enter the backup passphrase, then open the app and sign in as you did before. What was there is kept next to it as <code>data.before-restore</code>.</li>
+  </ol>
+  {% else %}
+  <ol class="small">
+    <li>Start the container (a fresh install is fine) and open its Console (Docker tab → app icon → Console).</li>
+    <li>Run <code>flask --app run:app restore-backup /backups/FILE.ffbk --to /backups/restored</code> and enter the backup passphrase.</li>
+    <li>Stop the container, copy <code>finance.db</code> and the <code>keys</code> folder from that folder into appdata (replacing what's there), and start it. If you used a Master key, it has to be the same one.</li>
+  </ol>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

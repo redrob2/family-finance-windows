@@ -1,0 +1,17 @@
+# Windows build: same packages as requirements.txt, except the web server
+# (waitress; gunicorn is Linux-only) and cryptography (50.x has no ARM64 Windows build)
+Flask==3.1.3
+Flask-SQLAlchemy==3.1.1
+SQLAlchemy==2.1.6
+Flask-Login==0.6.3
+Flask-WTF==1.3.0
+Werkzeug==3.1.9
+argon2-cffi==25.1.0
+pyotp==2.10.0
+segno==1.6.6
+requests==2.34.2
+anthropic==2.3.0
+webauthn==3.0.1
+cryptography==51.0.1
+waitress==3.0.2
+tzdata

@@ -1,0 +1,51 @@
+# Tests, then builds the one-file installer and checks that it installs, runs and
+# uninstalls. A tag like v1.0.0 also publishes it on the Releases page.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pip install -r requirements-windows.txt pytest
+      - run: python -m pytest -q
+      - run: python windows/build.py
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q windows\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem build\*.exe | Format-Table Name, Length
+      - name: Install, run and uninstall it
+        shell: powershell
+        run: ./windows/smoke_test.ps1 -Setup (Get-ChildItem build\FamilyFinance-Setup-*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: build/FamilyFinance-Setup-*.exe
+          retention-days: 7
+          compression-level: 0
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Get-Content windows\version.txt).Trim()
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME doesn't match windows/version.txt ($v)" }
+          gh release create "v$v" (Get-ChildItem build\FamilyFinance-Setup-*.exe).FullName --title "Family Finance $v for Windows" --generate-notes

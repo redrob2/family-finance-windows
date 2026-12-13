@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}Transactions · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Transactions</h1>
+  <span class="muted">{{ '{:,}'.format(total) }} found</span>
+</div>
+<form method="get" class="filters">
+  <input type="search" name="q" value="{{ args.get('q', '') }}" placeholder="Payee or note" aria-label="Search">
+  <select name="account" aria-label="Account">
+    <option value="">All accounts</option>
+    {% for a in accounts %}<option value="{{ a.id }}" {% if args.get('account') == a.id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+  </select>
+  <select name="category" aria-label="Category">
+    <option value="">All categories</option>
+    <option value="none" {% if args.get('category') == 'none' %}selected{% endif %}>Uncategorized</option>
+    {% for c in categories %}<option value="{{ c.id }}" {% if args.get('category') == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <input type="date" name="start" value="{{ args.get('start', '') }}" aria-label="From">
+  <input type="date" name="end" value="{{ args.get('end', '') }}" aria-label="To">
+  <button class="btn" type="submit">Filter</button>
+  {% if args %}<a class="small" href="{{ url_for('data.transactions') }}">Clear</a>{% endif %}
+</form>
+<div class="table-wrap">
+<table class="txns">
+  <thead><tr><th>Date</th><th>Payee</th><th>Category</th><th>Account</th><th class="r">Amount</th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+    <tr>
+      <td class="nowrap">{{ t.date.strftime('%b %d, %Y') }}</td>
+      <td>{{ t.payee_name or t.imported_payee or '' }}{% if t.notes %}<div class="muted small">{{ t.notes }}</div>{% endif %}
+        {% set note = notes.get('txn:' ~ t.id) %}
+        {% if note %}<div class="ai-note small"><span class="ai-label">Claude</span> {{ note }}</div>
+        {% elif can_explain and t.amount < 0 %}<form method="post" action="{{ url_for('ai.explain') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="subject" value="txn:{{ t.id }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <button class="link-btn small" type="submit" data-busy="…" title="Ask Claude what this charge is">What is this?</button>
+        </form>{% endif %}</td>
+      <td>{% if t.transfer_id %}<span class="tag">transfer</span>{% elif t.category %}{{ t.category.name }}{% else %}<span class="tag guess">uncategorized</span>{% endif %}</td>
+      <td>{{ t.account.name if t.account else '' }}</td>
+      <td class="r num {{ 'pos' if t.amount > 0 }}">{{ t.amount | money }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Nothing matches.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if pages > 1 %}
+<nav class="pager">
+  {% set base = args.to_dict() %}
+  {% if page > 1 %}{% set _ = base.update(page=page - 1) %}<a href="{{ url_for('data.transactions', **base) }}">← Newer</a>{% endif %}
+  <span>Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}{% set _ = base.update(page=page + 1) %}<a href="{{ url_for('data.transactions', **base) }}">Older →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

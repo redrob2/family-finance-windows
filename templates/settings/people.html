@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}People · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+{% if temp %}
+<div class="notice notice-success" role="status">
+  Temporary password for <strong>{{ temp.username }}</strong>: <code class="secret">{{ temp.password }}</code><br>
+  Give it to them in person. At first sign-in they choose their own password and set up an authenticator app. It won't be shown again.
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>Who can sign in</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>{{ u.display_name }} <span class="muted">({{ u.username }})</span>{% if u.is_admin %} <span class="tag">admin</span>{% endif %}</td>
+        <td>
+          {% if not u.active %}<span class="tag bad">disabled</span>
+          {% elif u.must_change_password %}<span class="tag guess">waiting for first sign-in</span>
+          {% elif u.totp_enabled %}two-factor on{% else %}<span class="tag guess">no authenticator yet</span>{% endif %}
+        </td>
+        <td class="nowrap">{{ u.last_login_at | local_time }}</td>
+        <td>
+          {% if u.id != current_user.id %}
+          <form method="post" class="row wrap">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="user_id" value="{{ u.id }}">
+            <button class="btn small" name="action" value="reset" data-confirm="Give {{ u.display_name }} a new temporary password and make them set up their authenticator again?">Reset sign-in</button>
+            <button class="btn small" name="action" value="toggle_admin">{{ 'Remove admin' if u.is_admin else 'Make admin' }}</button>
+            <button class="btn small {{ '' if not u.active else 'danger' }}" name="action" value="toggle_active">{{ 'Enable' if not u.active else 'Disable' }}</button>
+          </form>
+          {% else %}<span class="muted">you</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card narrow">
+  <h2>Add someone</h2>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <label>Username <input name="username" required pattern="[A-Za-z0-9_.\-]{2,64}"></label>
+    <label>Name <input name="display_name"></label>
+    <label class="check"><input type="checkbox" name="is_admin" checked> Admin (can change settings and people)</label>
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+</section>
+{% endblock %}

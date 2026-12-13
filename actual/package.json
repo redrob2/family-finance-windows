@@ -1,0 +1,10 @@
+{
+  "name": "family-finance-actual-reader",
+  "private": true,
+  "description": "Reads the Actual budget (read-only). Keep @actual-app/api at the same version as the Actual server.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@actual-app/api": "26.12.0"
+  }
+}

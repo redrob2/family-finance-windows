@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% block title %}Holdings · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Holdings</h1>
+  <a class="small" href="{{ url_for('invest.index') }}">← Investments</a>
+</div>
+
+{% if choose_account %}
+<section class="card narrow">
+  <h2>Which account?</h2>
+  <p>{{ choose_account.note }}</p>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="csv">
+    <input type="hidden" name="account_id" value="{{ choose_account.account_id }}">
+    <label>Rows for <select name="csv_account">{% for c in choose_account.choices %}<option>{{ c }}</option>{% endfor %}</select></label>
+    <label>File again <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="btn primary" type="submit">Import</button>
+  </form>
+</section>
+{% endif %}
+
+{% if links %}
+<section class="card">
+  <h2>SimpleFIN accounts</h2>
+  <p class="muted">Match each one to its account in Actual. Accounts with "no holdings sent" need a CSV or manual entries below.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="link">
+    <div class="table-wrap">
+    <table class="small">
+      <thead><tr><th>SimpleFIN account</th><th class="r">Balance</th><th>Holdings</th><th>Actual account</th></tr></thead>
+      <tbody>
+      {% for l in links %}
+        <tr>
+          <td>{{ l.sf_name }}<div class="muted">{{ l.org or '' }}</div></td>
+          <td class="r num">{{ l.balance | money(false) }}</td>
+          <td>{% if l.holdings_count %}{{ l.holdings_count }}{% else %}<span class="tag guess">no holdings sent</span>{% endif %}</td>
+          <td>
+            <select name="link_{{ l.sf_account_id }}" aria-label="Actual account for {{ l.sf_name }}">
+              <option value="">— not linked —</option>
+              {% for a in all_accounts %}<option value="{{ a.id }}" {% if a.id == l.actual_account_id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p><button class="btn primary" type="submit">Save links</button></p>
+  </form>
+</section>
+{% endif %}
+
+{% if to_classify %}
+<section class="card" id="classify">
+  <h2>Check these funds</h2>
+  <p class="muted">These weren't in the built-in list or have no fee recorded, so the app guessed. Look each one up on the fund company's site (or your 401(k) plan's fund list) and fill in what it holds and its expense ratio.</p>
+  {% for p in to_classify %}
+  <form method="post" class="fund-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="fund">
+    <input type="hidden" name="symbol" value="{{ p.holding.key }}">
+    <div class="fund-name"><strong>{{ p.holding.symbol or '' }}</strong> {{ p.holding.description or '' }}<div class="muted small">{{ p.value | money(false) }} in {{ p.account.name }}</div></div>
+    <input name="name" value="{{ p.info.name or p.holding.description or '' }}" placeholder="Fund name" aria-label="Fund name">
+    {% set cur = mix_of(p.info) %}
+    <select name="kind" aria-label="What it holds">
+      {% set guessed = 'target_date' if p.info.target_year else ('single_stock' if p.info.single_stock else (cur | dictsort(by='value') | last | first)) %}
+      {% for cls, label in classes %}<option value="{{ cls }}" {% if guessed == cls %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="target_date" {% if guessed == 'target_date' %}selected{% endif %}>Target-date fund</option>
+      <option value="single_stock" {% if guessed == 'single_stock' %}selected{% endif %}>Single company stock</option>
+    </select>
+    <input name="target_year" value="{{ p.info.target_year or '' }}" placeholder="Year (target-date)" inputmode="numeric" size="6" aria-label="Target year">
+    <span class="pct-input"><input name="expense_ratio" value="{{ p.info.expense_ratio if p.info.expense_ratio is not none else '' }}" placeholder="0.04" inputmode="decimal" size="5" aria-label="Expense ratio">%</span>
+    <button class="btn small primary" type="submit">Save</button>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="grid-2">
+<section class="card">
+  <h2>Upload a positions CSV</h2>
+  <p class="muted small">Fidelity: Accounts → Positions → Download. Vanguard: Holdings → Download. Schwab: Positions → Export. Replaces earlier CSV/manual holdings for that account.</p>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="csv">
+    <label>Account <select name="account_id" required>{% for a in invest_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+    <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="btn primary" type="submit">Import</button>
+  </form>
+  {% if not invest_accounts %}<p class="muted small">No investment accounts yet: set the account types on the Accounts page (401k, IRA, Roth, HSA, brokerage, 529).</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Add a holding by hand</h2>
+  <p class="muted small">For a 401(k) or anything without a CSV. Update the value now and then.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <label>Account <select name="account_id" required>{% for a in invest_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+    <div class="grid-3">
+      <label>Symbol <input name="symbol" placeholder="FXAIX"></label>
+      <label>Name <input name="description" placeholder="or fund name"></label>
+      <label>Value ($) <input name="market_value" inputmode="decimal" required></label>
+      <label>Cost basis ($) <input name="cost_basis" inputmode="decimal" placeholder="optional"></label>
+    </div>
+    <button class="btn" type="submit">Add</button>
+  </form>
+</section>
+</div>
+
+<section class="card">
+  <h2>All holdings</h2>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Account</th><th>Holding</th><th class="r">Shares</th><th class="r">Value</th><th class="r">Cost basis</th><th>From</th><th></th></tr></thead>
+    <tbody>
+    {% for h in rows %}
+      <tr>
+        <td>{{ h.account.name if h.account else '(not linked)' }}</td>
+        <td><strong>{{ h.symbol or '' }}</strong> {{ h.description or '' }}</td>
+        <td class="r num">{{ '%g' | format(h.shares) if h.shares is not none else '' }}</td>
+        <td class="r num">{{ h.market_value | money(false) }}</td>
+        <td class="r num">{{ h.cost_basis | money(false) if h.cost_basis is not none else '' }}</td>
+        <td class="muted">{{ {'simplefin': 'SimpleFIN', 'csv': 'CSV', 'manual': 'by hand'}[h.source] }}{% if h.as_of %} · {{ h.as_of.strftime('%b %d') }}{% endif %}</td>
+        <td>{% if h.source != 'simplefin' %}
+          <form method="post" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="holding_id" value="{{ h.id }}"><button class="btn small" type="submit">Remove</button></form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">No holdings yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

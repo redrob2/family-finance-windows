@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% block title %}Investments · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Investments</h1>
+  <a class="small" href="{{ url_for('invest.holdings') }}">Holdings &amp; accounts →</a>
+</div>
+<p class="muted small">This page does the math on your own holdings and explains common rules of thumb. It isn't personal investment advice. For that, a fee-only fiduciary advisor is the right person to ask.</p>
+
+{% if not pf.positions %}
+<section class="card narrow">
+  <h2>No holdings yet</h2>
+  <p>Connect SimpleFIN in Settings → Connections, or upload a positions CSV from your brokerage on the <a href="{{ url_for('invest.holdings') }}">Holdings</a> page.</p>
+  {% if pf.accounts %}<p class="muted">Investment accounts found in Actual: {{ pf.accounts | map(attribute='name') | join(', ') }}.</p>{% endif %}
+</section>
+{% else %}
+
+<section class="tiles">
+  <div class="tile hero">
+    <div class="tile-label">Invested</div>
+    <div class="tile-value">{{ pf.total | money(false) }}</div>
+    <div class="tile-sub">{% if pf.coverage is not none and pf.coverage < 0.995 %}holdings known for {{ pf.coverage | pct }} of {{ (pf.covered + pf.uncovered.values() | sum) | money(false) }}{% else %}across {{ pf.accounts | length }} accounts{% endif %}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Average fund fee</div>
+    <div class="tile-value">{% if pf.weighted_er is not none %}{{ pf.weighted_er | fee_pct }}{% else %}—{% endif %}</div>
+    <div class="tile-sub">{{ pf.yearly_fees | money(false) }} a year{% if drag %} · ~{{ drag | money(false) }} over 30 yrs{% endif %}</div>
+  </div>
+  {% for t in ['tax-deferred', 'tax-free', 'taxable'] %}{% if tax_totals.get(t) %}
+  <div class="tile">
+    <div class="tile-label">{{ {'tax-deferred': 'Tax-deferred (401k, IRA)', 'tax-free': 'Tax-free (Roth, HSA, 529)', 'taxable': 'Taxable'}[t] }}</div>
+    <div class="tile-value">{{ tax_totals[t] | money(false) }}</div>
+    <div class="tile-sub">{{ (tax_totals[t] / pf.covered) | pct }} of known holdings</div>
+  </div>
+  {% endif %}{% endfor %}
+</section>
+
+{% if findings %}
+<section class="card">
+  <h2>Worth a look</h2>
+  <div class="findings">
+  {% for f in findings %}
+    <div class="finding">
+      <h3>{{ f.title }}</h3>
+      <p>{{ f.detail }}</p>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="target">
+  <div class="card-head">
+    <h2>Mix of investments</h2>
+    <ul class="legend"><li><span class="swatch s1"></span>Now</li>{% if target %}<li><span class="swatch target"></span>Your target</li>{% endif %}</ul>
+  </div>
+  <table class="alloc">
+    <thead><tr><th>Asset class</th><th class="bar-col"></th><th class="r">Now</th><th class="r">Target</th><th class="r">To get to target</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.label }}</td>
+        <td class="bar-col">
+          <div class="bar-track">
+            <div class="bar-fill s1" data-width="{{ '%.1f' | format(r.pct) }}"></div>
+            {% if r.target is not none %}<div class="bar-target" data-left="{{ '%.1f' | format(r.target) }}"></div>{% endif %}
+          </div>
+        </td>
+        <td class="r num">{{ '%.0f' | format(r.pct) }}%<div class="muted small">{{ r.value | money(false) }}</div></td>
+        <td class="r num">{% if r.target is not none %}{{ '%.0f' | format(r.target) }}%{% else %}—{% endif %}</td>
+        <td class="r num">{% if r.move %}{{ 'Add' if r.move > 0 else 'Reduce by' }} {{ r.move | abs | money(false) }}{% elif r.target is not none %}on target{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if plan and plan.buys %}
+  <div class="plan">
+    <h3>Rebalancing plan</h3>
+    <p>Move about <strong>{{ plan.moved | money(false) }}</strong>:
+      {% for r in plan.sells %}reduce {{ r.label | lower }} by {{ (-r.move) | money(false) }}{{ ', ' if not loop.last else '' }}{% endfor %};
+      {% for r in plan.buys %}add {{ r.move | money(false) }} to {{ r.label | lower }}{{ ', ' if not loop.last else '' }}{% endfor %}.</p>
+    <p class="muted small">{% if plan.fits_sheltered %}All of it can happen inside your 401(k)/IRA/HSA accounts, where trades don't create taxable gains.{% else %}It's more than your tax-sheltered accounts hold. Directing new contributions toward what's under target avoids selling in the taxable account.{% endif %} Many people only rebalance once a year, or when a class is more than 5 points off.</p>
+  </div>
+  {% endif %}
+
+  <details class="target-form" {% if not target %}open{% endif %}>
+    <summary>{{ 'Change your target' if target else 'Set a target mix' }}</summary>
+    <p class="muted small">Your target is a personal choice about risk and timeline. Common starting points: target-date funds hold about 90% stocks 25+ years before retirement, easing to about 50% at retirement. Many investors put 20–40% of their stocks in international funds.</p>
+    <form method="post" action="{{ url_for('invest.target') }}" class="target-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% for cls, label in classes %}
+      <label>{{ label }} <span class="pct-input"><input name="t_{{ cls }}" value="{{ '%g' | format(target[cls]) if cls in target else '' }}" inputmode="decimal" size="4">%</span></label>
+      {% endfor %}
+      <div><button class="btn primary" type="submit">Save target</button></div>
+    </form>
+  </details>
+</section>
+
+{% if unknown %}
+<div class="notice notice-warning">{{ unknown | length }} holding{{ 's' if unknown | length != 1 }} {{ 'were' if unknown | length != 1 else 'was' }} guessed from the name. <a href="{{ url_for('invest.holdings') }}#classify">Check them</a> so the mix and fees are right.</div>
+{% endif %}
+
+{% for acct in pf.accounts if by_account.get(acct.id) %}
+<section class="card">
+  <div class="card-head">
+    <h2>{{ acct.name }}</h2>
+    <span class="muted small">{{ acct.kind_label }} · {{ by_account[acct.id] | sum(attribute='value') | money(false) }}</span>
+  </div>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Holding</th><th>Mix</th><th class="r">Value</th><th class="r">Fee</th><th class="r">Gain / loss</th></tr></thead>
+    <tbody>
+    {% for p in by_account[acct.id] %}
+      <tr>
+        <td><strong>{{ p.holding.symbol or '' }}</strong> {{ p.info.name or p.holding.description or '' }}{% if not p.known %} <span class="tag guess">guess</span>{% endif %}</td>
+        <td class="muted">{% for cls, pct in p.mix.items() | sort(attribute='1', reverse=true) %}{{ '%.0f' | format(pct) }}% {{ {'us': 'US', 'intl': 'Intl', 'bond': 'bonds', 'cash': 'cash', 'real_estate': 'real estate', 'other': 'other'}[cls] }}{{ ', ' if not loop.last }}{% endfor %}</td>
+        <td class="r num">{{ p.value | money(false) }}</td>
+        <td class="r num">{{ p.er | fee_pct }}</td>
+        <td class="r num {{ 'pos' if p.gain and p.gain > 0 else ('up' if p.gain and p.gain < 0 else '') }}">{% if p.gain is not none %}{{ p.gain | money(false) }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Reports · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Monthly reports</h1>
+  <a class="small" href="{{ url_for('ai.ask') }}">Ask a question →</a>
+</div>
+
+{% if not enabled %}
+<section class="card narrow"><h2>Reports are off</h2><p class="muted">An admin can turn them on in Settings → Claude.</p></section>
+{% endif %}
+
+{% if data %}
+<section class="card report">
+  <div class="card-head">
+    <h2>{{ current.month }}</h2>
+    <span class="muted small">written {{ current.created_at | local_time }}{% if current.sent_at %} · sent {{ current.sent_at | local_time }}{% endif %}</span>
+  </div>
+  <p class="report-headline">{{ data.headline }}</p>
+  <p>{{ data.summary }}</p>
+  {% for title, key, cls in [('Highlights', 'highlights', 'good'), ('Worth watching', 'watch', 'warn'), ('Next steps', 'next_steps', 'next')] %}
+    {% if data[key] %}
+    <h3>{{ title }}</h3>
+    <ul class="report-list {{ cls }}">{% for i in data[key] %}<li><strong>{{ i.title }}</strong> {{ i.detail }}</li>{% endfor %}</ul>
+    {% endif %}
+  {% endfor %}
+  {% if enabled %}
+  <form method="post" class="row wrap top-gap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="month" value="{{ current.month }}">
+    <button class="btn small" name="action" value="send">Send again</button>
+    <button class="btn small" name="action" value="generate" data-busy="Writing…">Rewrite with latest data</button>
+  </form>
+  {% endif %}
+</section>
+{% elif enabled %}
+<section class="card narrow">
+  <h2>No reports yet</h2>
+  <p class="muted">The report for each month is written automatically after the first sync of the next month. You can write last month's now.</p>
+</section>
+{% endif %}
+
+{% if enabled %}
+<section class="card narrow">
+  <form method="post" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="generate">
+    <label class="inline-label">Write the report for <input type="month" name="month" value="{{ last_month }}"></label>
+    <button class="btn" type="submit" data-busy="Writing…">Write</button>
+  </form>
+  <p class="muted small">Takes 20–60 seconds.</p>
+</section>
+{% endif %}
+
+{% if rows | length > 1 %}
+<section class="card narrow">
+  <h2>Earlier reports</h2>
+  <ul class="plain-list">{% for r in rows %}<li><a href="{{ url_for('ai.reports', month=r.month) }}">{{ r.month }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

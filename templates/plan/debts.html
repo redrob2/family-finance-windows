@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}Debts · {{ app_name }}{% endblock %}
+{% macro months(n) -%}{{ n // 12 }} yr{% if n % 12 %} {{ n % 12 }} mo{% endif %}{%- endmacro %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+
+{% if not items %}
+<section class="card narrow"><h2>No debts</h2><p class="muted">Credit cards, loans and the mortgage show up here once their type is set on the Accounts page and they have a balance.</p></section>
+{% else %}
+<section class="card">
+  <h2>Your debts</h2>
+  <p class="muted small">Balances come from Actual. Fill in each interest rate (APR) and minimum or regular payment from your statements. For the mortgage, enter the whole monthly payment and the part of it that's escrow (property tax and insurance; it's on the mortgage statement): only principal + interest ends at payoff. These payments also feed the retirement plan, which stops counting each one when it's paid off.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Debt</th><th class="r">Balance</th><th>Paid in full each month</th><th>APR (%)</th><th>Payment ($/mo)</th><th>…of which escrow</th></tr></thead>
+      <tbody>
+      {% for d in items %}
+        <tr>
+          <td>{{ d.name }}<div class="muted small">{{ {'credit': 'Credit card', 'mortgage': 'Mortgage', 'loan': 'Loan'}[d.kind] }}</div></td>
+          <td class="r num">{{ (d.balance * 100) | money(false) }}</td>
+          <td class="c"><input type="checkbox" name="paid_{{ d.id }}" {% if d.paid_monthly %}checked{% endif %} aria-label="{{ d.name }} is paid in full each month"></td>
+          <td><input name="apr_{{ d.id }}" value="{{ d.apr if d.apr is not none else '' }}" inputmode="decimal" size="6" aria-label="APR for {{ d.name }}"></td>
+          <td><input name="min_{{ d.id }}" value="{{ '%g' | format(d.min_payment) if d.min_payment else '' }}" inputmode="decimal" size="8" aria-label="Payment for {{ d.name }}"></td>
+          <td>{% if d.kind == 'mortgage' %}<input name="esc_{{ d.id }}" value="{{ '%g' | format(d.escrow) if d.escrow else '' }}" inputmode="decimal" size="7" aria-label="Escrow part of the {{ d.name }} payment">{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="row wrap top-gap">
+      <label class="inline-label">Extra toward debt each month ($) <input name="extra" value="{{ '%g' | format(extra) }}" inputmode="decimal" size="8"></label>
+      <button class="btn primary" type="submit">Save and calculate</button>
+    </div>
+  </form>
+  <p class="muted small">Tick <strong>paid in full each month</strong> for cards (or anything else) you clear every month: they charge no interest, so they're left out of the payoff plans below, and an interest charge on one raises an alert because it means a payment was missed or short. The APR then only matters if a balance is ever carried.</p>
+  {% set monthly = items | selectattr('paid_monthly') | list %}
+  {% if monthly %}
+  <p class="small">Paid in full each month: {% for d in monthly %}{{ d.name }} ({{ (d.balance * 100) | money(false) }}){{ ', ' if not loop.last }}{% endfor %}, {{ ((monthly | sum(attribute='balance')) * 100) | money(false) }} in total, due with the next statements.</p>
+  {% endif %}
+</section>
+
+{% if avalanche %}
+<div class="grid-2">
+  <section class="card">
+    <h2>Highest interest first</h2>
+    <p class="muted small">"Avalanche": the extra goes to the highest-rate debt; when one's gone, its payment rolls to the next. Least interest overall.</p>
+    {% if avalanche.stuck %}<p class="up">At these payments some debt never gets paid off: the payment doesn't cover the interest.</p>{% else %}
+    <p><strong>Debt-free in {{ months(avalanche.months) }}</strong> · {{ (avalanche.interest * 100) | money(false) }} interest</p>
+    <ol class="small">{% for name, m in avalanche.order %}<li>{{ name }} — {{ months(m) }}</li>{% endfor %}</ol>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Smallest balance first</h2>
+    <p class="muted small">"Snowball": quick wins first, which some people find easier to stick with.</p>
+    {% if snowball.stuck %}<p class="up">Some debt never gets paid off at these payments.</p>{% else %}
+    <p><strong>Debt-free in {{ months(snowball.months) }}</strong> · {{ (snowball.interest * 100) | money(false) }} interest
+      {% if snowball.interest > avalanche.interest %}<span class="muted small">({{ ((snowball.interest - avalanche.interest) * 100) | money(false) }} more)</span>{% endif %}</p>
+    <ol class="small">{% for name, m in snowball.order %}<li>{{ name }} — {{ months(m) }}</li>{% endfor %}</ol>{% endif %}
+  </section>
+</div>
+{% if minimum_only and not minimum_only.stuck and extra > 0 %}
+<p class="muted">Paying only the minimums: {{ months(minimum_only.months) }} and {{ (minimum_only.interest * 100) | money(false) }} of interest. The extra {{ (extra * 100) | money(false) }}/month saves {{ ((minimum_only.interest - avalanche.interest) * 100) | money(false) }}.</p>
+{% endif %}
+{% endif %}
+
+{% if mortgage %}
+<section class="card">
+  <h2>Pay the mortgage early, or invest?</h2>
+  <form method="get" class="row wrap">
+    <label class="inline-label">Extra each month ($) <input name="mort_extra" value="{{ '%g' | format(mort_extra) }}" inputmode="decimal" size="7"></label>
+    <label class="inline-label">Assumed investment return (%/yr) <input name="mort_return" value="{{ '%g' | format(mort_return) }}" inputmode="decimal" size="5"></label>
+    <input type="hidden" name="extra" value="{{ '%g' | format(extra) }}">
+    <button class="btn" type="submit">Compare</button>
+  </form>
+  {% if mvi %}
+  <div class="grid-2 top-gap">
+    <div class="compare-box">
+      <h3>Pay extra on the mortgage</h3>
+      <p>Paid off <strong>{{ months(mvi.months_saved) }} sooner</strong>, saving <strong>{{ (mvi.interest_saved * 100) | money(false) }}</strong> of interest. Then investing the freed-up payment grows to about <strong>{{ (mvi.prepay_total * 100) | money(false) }}</strong> by the original payoff date.</p>
+    </div>
+    <div class="compare-box">
+      <h3>Invest the extra instead</h3>
+      <p>Investing {{ (mort_extra * 100) | money(false) }}/month at {{ mort_return }}% grows to about <strong>{{ (mvi.invest_total * 100) | money(false) }}</strong> by the original payoff date.</p>
+    </div>
+  </div>
+  <p class="muted small">At a {{ mortgage.apr }}% rate, paying extra is a guaranteed {{ mortgage.apr }}% return; investing is expected to do {{ 'better' if mvi.invest_total > mvi.prepay_total else 'no better' }} under this assumption, but isn't guaranteed. Mortgage interest you deduct on your taxes and the comfort of a paid-off house also matter.</p>
+  {% else %}
+  <p class="muted">The payment entered doesn't pay the mortgage off; check the payment amount (principal and interest).</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

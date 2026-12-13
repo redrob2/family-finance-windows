@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}History check · {{ app_name }}{% endblock %}
+{% macro row_link(ids) -%}{{ url_for('data.transactions', ids=ids | join(',')) }}{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>History check</h1>
+</div>
+{% include 'main/_reports_tabs.html' %}
+<p class="muted">A look over all {{ r.count }} transactions{% if r.first %} since {{ r.first.strftime('%b %d, %Y') }}{% endif %}, for after you import older bank files into Actual. Alerts only watch the last few weeks; this covers everything. Nothing is changed here: fix what you find in Actual, and it drops off this page after the next sync.</p>
+
+<section class="card">
+  <h2>Transfers that aren't linked{% if r.pairs %} <span class="badge muted-badge">{{ r.pairs | length }}</span>{% endif %}</h2>
+  <p class="muted small">The same amount leaving one of your accounts and arriving in another within 3 days, described as a transfer or payment. Until they're linked, Actual counts the money out as spending and the money in as income. To fix one: in Actual, open the transaction in the first account, set its payee to the other account (under "Transfer To/From"), then delete the plain copy left in the other account.</p>
+  {% if r.pair_years %}<p class="small">{% for y, v in r.pair_years %}<strong>{{ y }}</strong>: {{ v[0] }} ({{ v[1] | money(false) }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if r.pairs %}
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Out</th><th>From</th><th>In</th><th>To</th><th class="r">Amount</th><th></th></tr></thead>
+    <tbody>
+    {% for out, into in r.pairs[:300] %}
+      <tr>
+        <td class="nowrap">{{ out.date.strftime('%b %d, %Y') }}</td>
+        <td>{{ r.accounts[out.account_id].name if out.account_id in r.accounts else '' }}<div class="muted">{{ r.text_of(out) | truncate(50) }}</div></td>
+        <td class="nowrap">{{ into.date.strftime('%b %d') }}</td>
+        <td>{{ r.accounts[into.account_id].name if into.account_id in r.accounts else '' }}<div class="muted">{{ r.text_of(into) | truncate(50) }}</div></td>
+        <td class="r num">{{ (-out.amount) | money }}</td>
+        <td><a href="{{ row_link([out.id, into.id]) }}">Show</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if r.pairs | length > 300 %}<p class="muted small">Showing the newest 300.</p>{% endif %}
+  {% else %}<p class="muted">None found.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Payments with no other side{% if r.lone %} <span class="badge muted-badge">{{ r.lone | length }}</span>{% endif %}</h2>
+  <p class="muted small">Described as a transfer or card payment, but no matching amount arrived in another account in Actual, so it counts as spending (or income). Usually the other account's history doesn't go back that far, or it isn't in Actual at all. Fix: give it the other account as payee (a transfer) if that account is in Actual; otherwise categorize it as a transfer so it isn't spending.</p>
+  {% if r.lone_years %}<p class="small">{% for y, v in r.lone_years %}<strong>{{ y }}</strong>: {{ v[0] }} ({{ v[1] | money(false) }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if r.lone %}
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Category now</th><th class="r">Amount</th><th></th></tr></thead>
+    <tbody>
+    {% for t in r.lone[:300] %}
+      <tr>
+        <td class="nowrap">{{ t.date.strftime('%b %d, %Y') }}</td>
+        <td>{{ r.accounts[t.account_id].name if t.account_id in r.accounts else '' }}</td>
+        <td>{{ r.text_of(t) | truncate(60) }}</td>
+        <td class="muted">{{ r.names.get(t.category_id, 'none') }}</td>
+        <td class="r num">{{ t.amount | money }}</td>
+        <td><a href="{{ row_link([t.id]) }}">Show</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if r.lone | length > 300 %}<p class="muted small">Showing the newest 300.</p>{% endif %}
+  {% else %}<p class="muted">None found.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Possible duplicates{% if r.duplicates %} <span class="badge muted-badge">{{ r.duplicates | length }}</span>{% endif %}</h2>
+  <p class="muted small">Same account, amount and merchant on the same day (or within 2 days for $5 and up). Where an imported file overlapped transactions already in Actual, one of each pair is a copy: delete it in Actual. Two real purchases (two coffees, two tickets) can look the same; leave those.</p>
+  {% if r.duplicates %}
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Dates</th><th>Merchant</th><th>Account</th><th class="r">Amount</th><th></th></tr></thead>
+    <tbody>
+    {% for a, b in r.duplicates[:300] %}
+      <tr>
+        <td class="nowrap">{{ a.date.strftime('%b %d, %Y') }}{% if b.date != a.date %} & {{ b.date.strftime('%b %d') }}{% endif %}</td>
+        <td>{{ r.display_name(b) }}</td>
+        <td>{{ r.accounts[a.account_id].name if a.account_id in r.accounts else '' }}</td>
+        <td class="r num">{{ a.amount | money }}</td>
+        <td><a href="{{ row_link([a.id, b.id]) }}">Show</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if r.duplicates | length > 300 %}<p class="muted small">Showing the newest 300.</p>{% endif %}
+  {% else %}<p class="muted">None found.</p>{% endif %}
+</section>
+{% endblock %}

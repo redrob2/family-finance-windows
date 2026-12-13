@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}Wegmans receipts · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Wegmans receipts</h1>
+  <a class="small" href="{{ url_for('review.index') }}">← Review</a>
+</div>
+<p class="muted">Wegmans keeps your receipts, with a department for each item, in your online account. A bookmark saves them to a file, and the file comes in here: each receipt is matched to its card charge and shows up on Review as a split (groceries, beer, pet food…) for you to approve.</p>
+
+<section class="card narrow">
+  <h2>Once: add the bookmark</h2>
+  {% if bookmarklet %}
+  <p>Drag this to your browser's bookmarks bar: <a class="btn" href="{{ bookmarklet }}" draggable="true">Save Wegmans receipts</a> <span class="muted small">version {{ bookmark_version }}</span></p>
+  <p class="muted small">The bookmark keeps its own copy of the code, so after an app update that changes it, delete the old one and drag this one again. The upload tells you when a file came from an older copy.</p>
+  <p class="muted small">It only runs when you click it on wegmans.com. It reads the receipts your account shows and saves them as a file in your downloads; nothing is sent anywhere, and your Wegmans password isn't involved.</p>
+  {% else %}
+  <p class="muted">The bookmark isn't set up yet.</p>
+  {% endif %}
+</section>
+
+<section class="card narrow">
+  <h2>Each month</h2>
+  <ol>
+    <li>Sign in at wegmans.com and open your receipts (My Account → Purchases).</li>
+    <li>Click <strong>Save Wegmans receipts</strong> in the bookmarks bar and enter a number of days or a start date. A file named <code>wegmans-receipts-….json</code> is downloaded.</li>
+    <li>Upload it here. Receipts already imported are skipped, so missing a month is fine.{% if auto %} Exact matches go straight to Actual (see Approving below).{% endif %}</li>
+  </ol>
+  <form method="post" action="{{ url_for('review.import_file') }}" enctype="multipart/form-data" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Receipts file <input type="file" name="file" accept=".json,application/json" required></label>
+    <button class="btn primary" type="submit">Import</button>
+  </form>
+  {% if last %}<p class="muted small">Newest receipt imported so far: {{ last.order_date.strftime('%b %d, %Y') }}. To read only newer ones, type <strong>{{ last.order_date.strftime('%m/%d/%Y') }}</strong> when the bookmark asks (that day is read again in case of a second trip, and skipped if already here).</p>{% endif %}
+</section>
+
+{% if current_user.is_admin %}
+<section class="card narrow" id="inbox">
+  <h2>Weekly folder import</h2>
+  <p class="muted small">Imports every <code>.json</code> receipt file left in a folder, once a week, then deletes the files. Receipts already here are skipped, so overlapping files are fine. If there are no files or one can't be read, you get an email; unreadable files move to a <code>failed</code> folder inside it.</p>
+  <form method="post" action="{{ url_for('review.wegmans_inbox') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="enabled" {% if inbox.enabled %}checked{% endif %}> Import weekly</label>
+    <label>Folder{% if not desktop %} (inside the container){% endif %} <input name="folder" value="{{ inbox.dir }}"></label>
+    <div class="row wrap">
+      <label>Day <select name="day">{% for d in inbox_days %}<option value="{{ loop.index0 }}" {% if loop.index0 == inbox.day %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+      <label>After <select name="hour">{% for h in range(24) %}<option value="{{ h }}" {% if h == inbox.hour %}selected{% endif %}>{{ '%02d:00' | format(h) }}</option>{% endfor %}</select></label>
+    </div>
+    <small class="muted">Pick a time after the job that makes the files has finished. It runs at the first sync after that time.</small>
+    <label>Email failures to <input name="email" value="{{ inbox.email }}" placeholder="you@example.com" autocomplete="off"></label>
+    {% if inbox_mail.host and inbox_mail.to %}<small class="muted">Failure emails go to {{ inbox_mail.to | join(', ') }}, sent from {{ inbox_mail.sender }} through {{ inbox_mail.host }}.</small>
+    {% else %}<small class="up">No way to send email yet: set up the mail server in Settings → Alerts, or the Gmail connection in Settings → Connections.</small>{% endif %}
+    <div class="row wrap">
+      <button class="btn primary" name="action" value="save" type="submit">Save</button>
+      <button class="btn" name="action" value="run" type="submit" data-busy="Importing…">Import now</button>
+    </div>
+  </form>
+  {% if inbox_problem %}<p class="notice notice-error top-gap">{{ inbox_problem }}</p>{% endif %}
+  {% if inbox_next %}<p class="muted small top-gap">Next import: {{ inbox_next.strftime('%a %b %d, %H:%M') }} or the first sync after.</p>{% endif %}
+  {% if inbox.last %}<p class="small top-gap">Last run {{ inbox.last.at.replace('T', ' ')[:16] }}: <strong>{{ {'ok': 'imported', 'none': 'no files', 'error': 'problem', 'waiting': 'waiting'}.get(inbox.last.status, inbox.last.status) }}</strong>. {{ inbox.last.message }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="card narrow" id="auto">
+  <h2>Approving</h2>
+  <form method="post" action="{{ url_for('review.wegmans_auto') }}" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="auto" {% if auto %}checked{% endif %}> Approve exact matches automatically</label>
+    <button class="btn small" type="submit">Save</button>
+  </form>
+  <p class="muted small">When a receipt matches a card charge to the cent and every item has a category, its split is written to Actual as soon as you upload the file. Anything else (no exact match, or an item without a category) waits on Review. Approved receipts are listed under "Recently handled" on Review; a split can be changed in Actual like any other transaction.</p>
+</section>
+
+<section class="card narrow" id="departments">
+  <h2>Departments</h2>
+  <p class="muted small">Which of your categories each Wegmans department goes to. <em>Automatic</em> uses, in order: a built-in rule (Deli → Meat; health, beauty and pharmacy → your Other category), your category with the same name, then what you chose on Review before. Items in Wegmans' catch-alls ("More Departments", "Uncategorized") go where you put that same item before, then medicine and hygiene to your Other category, otherwise Claude sorts them (or they go to Other). Pick a category here to always use it; receipts waiting on Review are updated when you save.</p>
+  {% if departments %}
+  <form method="post" action="{{ url_for('review.wegmans_departments') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-wrap">
+    <table class="small">
+      <thead><tr><th>Wegmans department</th><th>Category</th></tr></thead>
+      <tbody>
+      {% for d in departments %}
+        <tr>
+          <td>{{ d.name }}<input type="hidden" name="dname_{{ loop.index0 }}" value="{{ d.name }}"></td>
+          <td>
+            <select name="dcat_{{ loop.index0 }}" aria-label="Category for {{ d.name }}">
+              <option value="">Automatic{% if d.auto %}: {{ cat_names.get(d.auto, '?') }} ({{ d.how }}){% else %}: by item name{% endif %}</option>
+              {% for cid, label in categories %}<option value="{{ cid }}" {% if cid == d.chosen %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <button class="btn primary top-gap" type="submit">Save departments</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

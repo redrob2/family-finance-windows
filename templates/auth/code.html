@@ -1,0 +1,21 @@
+{% extends 'auth/_layout.html' %}
+{% block title %}Code · {{ app_name }}{% endblock %}
+{% block card %}
+<h1>Enter your code</h1>
+<p class="muted">From your authenticator app{% if passkeys_on %}, or use your passkey{% endif %}. Lost your phone? Enter one of your recovery codes instead.</p>
+{% if passkeys_on %}
+<div class="stack passkey-box">
+  <button class="btn primary" type="button" data-passkey="signin" data-options="{{ url_for('auth.passkey_options') }}"
+          data-verify="{{ url_for('auth.passkey_login') }}">Use a passkey</button>
+  <p class="notice notice-error" data-passkey-error hidden></p>
+</div>
+{% endif %}
+<form method="post" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Code <input name="code" required autocomplete="one-time-code" maxlength="20" {% if not passkeys_on %}autofocus{% endif %}></label>
+  <label class="check"><input type="checkbox" name="remember"> Remember this device for {{ days }} days</label>
+  <small class="muted">Only on your own computer or phone. It will just ask for your password here until then.</small>
+  <button class="btn {% if not passkeys_on %}primary{% endif %}" type="submit">Sign in</button>
+</form>
+<p class="small"><a href="{{ url_for('auth.login') }}">Start over</a></p>
+{% endblock %}

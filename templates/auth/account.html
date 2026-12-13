@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Account · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Your account</h1>
+{% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+<p class="muted">Signed in as <strong>{{ current_user.username }}</strong>{% if current_user.is_admin %} (admin){% endif %}. Every change here asks for your current password.</p>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Change password</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="password">
+      <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+      <label>New password <input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
+      <label>Again <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+      <button class="btn" type="submit">Change password</button>
+      <small class="muted">Signs out your other devices.</small>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Two-factor sign-in</h2>
+    <p>Authenticator app: <strong>on</strong>. Recovery codes left: <strong>{{ codes_left }}</strong>.</p>
+    {% if devices %}
+    <p class="small">Remembered devices (no code needed until the date shown):</p>
+    <ul class="small">
+      {% for d in devices %}<li>{{ d.label or 'Browser' }}{% if this_device == d.id | string %} <span class="tag">this one</span>{% endif %} · until {{ d.expires_at.strftime('%b %d') }}{% if d.last_used_at %} · last used {{ d.last_used_at.strftime('%b %d') }}{% endif %}</li>{% endfor %}
+    </ul>
+    <p class="muted small">"Sign out other devices" also forgets these, and so does changing your password.</p>
+    {% endif %}
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+      <div class="row wrap">
+        <button class="btn" name="action" value="recovery" type="submit">New recovery codes</button>
+        <button class="btn" name="action" value="signout_all" type="submit">Sign out other devices</button>
+        <button class="btn danger" name="action" value="reset_2fa" type="submit" data-confirm="Remove your authenticator? You'll set up a new one when you sign in again.">Move to a new phone</button>
+      </div>
+    </form>
+  </section>
+
+  {% if not desktop %}
+  <section class="card" id="passkeys">
+    <h2>Passkeys</h2>
+    <p class="muted small">After your password, use Face ID, a fingerprint or your device PIN instead of typing the 6-digit code. A phone's passkey can also be used on a computer by scanning a QR code. Your authenticator app keeps working as before.</p>
+    {% if current_user.passkeys %}
+    <table class="small">
+      <thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+      {% for pk in current_user.passkeys %}
+        <tr>
+          <td>{{ pk.name }}{% if pk.synced %} <span class="tag" title="Backed up to your Apple, Google or password-manager account, so it's on your other devices too">synced</span>{% endif %}</td>
+          <td class="nowrap">{{ pk.created_at.strftime('%b %d, %Y') }}</td>
+          <td class="nowrap">{{ pk.last_used_at.strftime('%b %d, %Y') if pk.last_used_at else 'never' }}</td>
+          <td>
+            <details>
+              <summary class="small">Remove</summary>
+              <form method="post" action="{{ url_for('auth.passkey_remove', passkey_id=pk.id) }}" class="row wrap top-gap">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="small">Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+                <button class="btn small danger" type="submit">Remove</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if passkeys_on %}
+    <form class="stack top-gap" data-passkey="register" data-options="{{ url_for('auth.passkey_add_options') }}" data-verify="{{ url_for('auth.passkey_add') }}">
+      <label>Name it <input name="name" maxlength="60" placeholder="e.g. Jordan's iPhone" required></label>
+      <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+      <p class="notice notice-error" data-passkey-error hidden></p>
+      <button class="btn primary" type="submit">Add a passkey</button>
+    </form>
+    {% elif passkeys_configured %}
+    <p class="notice notice-info small">Passkeys only work at the app's https address. Open <a href="{{ passkey_address }}/account#passkeys">{{ passkey_address }}</a> to add or use one; signing in here by IP still uses your password and code.</p>
+    {% else %}
+    <p class="notice notice-info small">Passkeys need the app at an https address with a name, for example through nginx at https://finance.home.yourdomain.com. Set that address as the container's <code>PUBLIC_URL</code> (and <code>TRUST_PROXY</code> to true) and they'll appear here.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

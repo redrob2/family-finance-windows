@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Cash ahead · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Cash ahead</h1>
+  <form method="get" class="row">
+    <label class="small">Next <select name="days" data-autosubmit>
+      {% for d in (30, 60, 90) %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>{{ d }} days</option>{% endfor %}
+    </select></label>
+  </form>
+</div>
+{% include 'alerts/_tabs.html' %}
+<p class="muted">Your regular bills, paychecks and credit card payments over the next {{ days }} days, against each checking account's balance today. It only knows what repeats in your history: one-off purchases, a bill that's new this month and anything Actual hasn't synced yet aren't in it.</p>
+
+{% for f in accounts %}
+<section class="card">
+  <h2>{{ f.account.name }}</h2>
+  <section class="tiles">
+    <div class="tile"><div class="tile-label">Now</div><div class="tile-value">{{ f.start | money(false) }}</div></div>
+    <div class="tile"><div class="tile-label">Low point</div>
+      <div class="tile-value {% if f.low < threshold %}up{% endif %}">{{ f.low | money(false) }}</div>
+      <div class="tile-sub">{% if f.low_date %}around {{ f.low_date.strftime('%b %d') }}{% else %}today; nothing lowers it{% endif %}</div></div>
+    <div class="tile"><div class="tile-label">In {{ days }} days</div><div class="tile-value">{{ f.end | money(false) }}</div>
+      <div class="tile-sub">+{{ f.money_in | money(false) }} in · −{{ f.money_out | money(false) }} out</div></div>
+  </section>
+  {% if f.low_date and f.low < 0 %}
+  <p class="notice notice-error">This account could be overdrawn around {{ f.low_date.strftime('%b %d') }}. Move money over before then.</p>
+  {% elif f.low_date and f.low < threshold %}
+  <p class="notice notice-warning">This dips below your {{ threshold | money(false) }} warning level (Settings → Alerts) around {{ f.low_date.strftime('%b %d') }}.</p>
+  {% endif %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Date</th><th>What</th><th class="r">Amount</th><th class="r">Balance after</th></tr></thead>
+    <tbody>
+    {% for e in f.events %}
+      <tr {% if e.balance < threshold %}class="warn"{% endif %}>
+        <td class="nowrap">{{ e.date.strftime('%a %b %d') }}</td>
+        <td>{{ e.name }}{% if e.kind == 'card' %} <span class="muted small">{% if e.estimate %}about your usual payment{% else %}balance today{% endif %}</span>{% elif e.estimate %} <span class="muted small">varies, typical</span>{% endif %}</td>
+        <td class="r num">{{ e.amount | money }}</td>
+        <td class="r num {% if e.balance < 0 %}up{% endif %}">{{ e.balance | money }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">No regular bills or paychecks found for this account yet. It needs about three months of history.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<section class="card"><p class="muted">No checking accounts. Mark an account as Checking on the Accounts page.</p></section>
+{% endfor %}
+
+{% if card_bills %}
+<section class="card">
+  <h2>Coming on credit cards</h2>
+  <p class="muted small">These don't touch checking until the card is paid; they're in next month's card payment.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Date</th><th>What</th><th>Card</th><th class="r">Amount</th></tr></thead>
+    <tbody>
+    {% for e in card_bills %}
+      <tr><td class="nowrap">{{ e.date.strftime('%a %b %d') }}</td><td>{{ e.name }}{% if e.estimate %} <span class="muted small">varies, typical</span>{% endif %}</td>
+        <td class="muted">{{ e.card }}</td><td class="r num">{{ e.amount | money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

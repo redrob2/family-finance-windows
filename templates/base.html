@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon-32.png') }}" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-180.png') }}">
+  <link rel="manifest" href="{{ url_for('main.manifest') }}">
+  <meta name="theme-color" content="#1a1a19">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}{% if request.cookies.get('ff_sidebar') == 'hidden' %} sidebar-hidden{% endif %}">
+{% if current_user.is_authenticated %}
+{% set ep = request.endpoint or '' %}
+<div class="shell">
+<aside id="sidebar" class="sidebar" aria-label="Main menu">
+  <a class="brand" href="{{ url_for('main.dashboard') }}">
+    <img src="{{ url_for('static', filename='icons/icon.svg') }}" alt="" width="26" height="26">
+    <span>{{ app_name }}</span>
+  </a>
+  <nav id="nav">
+    <div class="nav-heading">Money</div>
+    <a href="{{ url_for('main.dashboard') }}" {% if ep == 'main.dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+    <a href="{{ url_for('main.spending') }}" {% if ep == 'main.spending' %}aria-current="page"{% endif %}>Spending</a>
+    <a href="{{ url_for('alerts.index') }}" {% if ep == 'alerts.index' %}aria-current="page"{% endif %}>Alerts{% if open_alerts %} <span class="badge">{{ open_alerts }}</span>{% endif %}</a>
+    <a href="{{ url_for('alerts.recurring') }}" {% if ep in ('alerts.recurring', 'alerts.upcoming') %}aria-current="page"{% endif %}>Recurring</a>
+    <a href="{{ url_for('main.year_end') }}" {% if ep in ('main.year_end', 'main.tags', 'main.tag', 'main.history_check') %}aria-current="page"{% endif %}>Reports</a>
+    <div class="nav-heading">Planning</div>
+    <a href="{{ url_for('plan.retirement') }}" {% if ep.startswith('plan.') %}aria-current="page"{% endif %}>Plan</a>
+    <a href="{{ url_for('invest.index') }}" {% if ep.startswith('invest.') %}aria-current="page"{% endif %}>Investments</a>
+    <a href="{{ url_for('ai.ask') }}" {% if ep.startswith('ai.') %}aria-current="page"{% endif %}>Ask</a>
+    <div class="nav-heading">Data</div>
+    <a href="{{ url_for('review.index') }}" {% if ep.startswith('review.') %}aria-current="page"{% endif %}>Review{% if to_review %} <span class="badge muted-badge">{{ to_review }}</span>{% endif %}</a>
+    <a href="{{ url_for('data.transactions') }}" {% if ep == 'data.transactions' %}aria-current="page"{% endif %}>Transactions</a>
+    <a href="{{ url_for('data.accounts') }}" {% if ep == 'data.accounts' %}aria-current="page"{% endif %}>Accounts</a>
+    <div class="nav-heading">Admin</div>
+    {% if current_user.is_admin %}
+    <a href="{{ url_for('settings.actual') }}" {% if ep.startswith('settings.') %}aria-current="page"{% endif %}>Settings</a>
+    {% else %}
+    <a href="{{ url_for('settings.activity') }}" {% if ep == 'settings.activity' %}aria-current="page"{% endif %}>Activity</a>
+    {% endif %}
+    <a href="{{ url_for('auth.account') }}" {% if ep == 'auth.account' %}aria-current="page"{% endif %}>{{ current_user.display_name }}</a>
+  </nav>
+  <div class="sidebar-foot">
+    <button class="theme-toggle" type="button" title="Switch light / dark">◐ Theme</button>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link" type="submit">Sign out</button>
+    </form>
+  </div>
+</aside>
+<div class="sidebar-scrim" hidden></div>
+<div class="shell-main">
+<header class="topbar">
+  <button class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="true" title="Show or hide the menu">
+    <span class="burger" aria-hidden="true"></span><span class="visually-hidden">Menu</span>
+  </button>
+  <a class="brand topbar-brand" href="{{ url_for('main.dashboard') }}">
+    <img src="{{ url_for('static', filename='icons/icon.svg') }}" alt="" width="22" height="22">
+    <span>{{ app_name }}</span>
+  </a>
+</header>
+{% endif %}
+<main class="{% block main_class %}page{% endblock %}">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="notice notice-{{ cat }}" role="status">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% if current_user.is_authenticated %}
+</div>
+</div>
+{% endif %}
+<div class="viz-tooltip" role="tooltip" hidden></div>
+</body>
+</html>

@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% set label = (category.group.name ~ ': ' ~ category.name) if category and category.group else (category.name if category else 'Uncategorized') %}
+{% block title %}{{ label }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ label }}</h1>
+  {% if category and category.group %}<a class="small" href="{{ url_for('main.spending_group', name=category.group.name) }}">← {{ category.group.name }}</a>
+  {% else %}<a class="small" href="{{ url_for('main.dashboard') }}">← Dashboard</a>{% endif %}
+</div>
+{% if not category %}<p class="muted">Purchases without a category in Actual. Claude can suggest categories for them on <a href="{{ url_for('review.index') }}#categories">Review</a>.</p>{% endif %}
+
+{% set m = d.monthly %}
+{% if m %}
+<div class="tiles">
+  <div class="tile"><div class="tile-label">This month</div><div class="tile-value">{{ m.this | money(false) }}</div></div>
+  <div class="tile"><div class="tile-label">Last month</div><div class="tile-value">{{ m.last | money(false) }}</div>
+    {% if m.change is not none %}<div class="tile-sub {{ 'up' if m.change > 2500 and m.change > (m.avg or 0) * 0.15 }}">{% if m.change > 0 %}▲{% elif m.change < 0 %}▼{% endif %} {{ m.change | abs | money(false) }} vs typical</div>{% endif %}</div>
+  <div class="tile"><div class="tile-label">Typical month</div><div class="tile-value">{{ m.avg | money(false) }}</div>
+    <div class="tile-sub">{% if d.covered %}average of {{ d.covered }} full month{{ 's' if d.covered != 1 }}{% else %}needs more history{% endif %}</div></div>
+  <div class="tile"><div class="tile-label">Last 12 months</div><div class="tile-value">{{ m.year | money(false) }}</div>
+    <div class="tile-sub">{{ d.count }} purchase{{ 's' if d.count != 1 }}</div></div>
+</div>
+
+<section class="card">
+  <h2>By month</h2>
+  <figure class="chart">{{ chart }}</figure>
+</section>
+{% else %}
+<section class="card empty"><p class="muted">No spending here in the last 12 months.</p></section>
+{% endif %}
+
+{% if d.merchants %}
+<section class="card">
+  <h2>Where it was spent</h2>
+  <div class="table-wrap">
+  <table class="num compare">
+    <thead><tr><th>Merchant</th><th class="nowrap">Last 12 months</th><th>This month</th><th>Last month</th><th>Typical</th><th>12-month total</th><th>Purchases</th></tr></thead>
+    <tbody>
+    {% for r in d.merchants %}
+      <tr>
+        <td>{{ r.name }}</td>
+        <td>{{ r.spark }}</td>
+        <td>{{ r.this | money(false) }}</td>
+        <td class="{{ 'up' if r.up }}">{{ r.last | money(false) }}</td>
+        <td>{{ r.avg | money(false) }}</td>
+        <td>{{ r.year | money(false) }}</td>
+        <td>{{ r.count }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if d.receipt_items %}
+<section class="card">
+  <h2>Items from receipts</h2>
+  <p class="muted small">From store receipts you approved on Review in the last 6 months (Wegmans, Amazon and other order emails), most spent first. Prices are before tax.</p>
+  <div class="table-wrap">
+  <table class="num compare">
+    <thead><tr><th>Item</th><th>Store</th><th>Times bought</th><th>Quantity</th><th>Total</th><th>Last bought</th></tr></thead>
+    <tbody>
+    {% for it in d.receipt_items %}
+      <tr><td>{{ it.name }}</td><td>{{ it.store | title }}</td><td>{{ it.times }}</td><td>{{ it.quantity }}</td>
+        <td>{{ it.total | money(false) }}</td><td class="nowrap">{{ it.last.strftime('%b %d') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% elif category %}
+<p class="muted small">Item details appear here once store receipts with items in this category are approved on Review.</p>
+{% endif %}
+{% endblock %}

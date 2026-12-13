@@ -1,0 +1,17 @@
+{% extends 'auth/_layout.html' %}
+{% block title %}Authenticator · {{ app_name }}{% endblock %}
+{% block card %}
+<h1>Set up two-factor sign-in</h1>
+<ol class="steps">
+  <li>Open an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…).</li>
+  <li>Scan this code, or type the key below.</li>
+  <li>Enter the 6-digit code it shows.</li>
+</ol>
+<div class="qr">{{ qr }}</div>
+<p class="center"><code class="secret">{{ secret }}</code></p>
+<form method="post" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>6-digit code <input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" autofocus></label>
+  <button class="btn primary" type="submit">Turn on and sign in</button>
+</form>
+{% endblock %}

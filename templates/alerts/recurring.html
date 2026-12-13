@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Recurring · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Recurring charges</h1>
+</div>
+{% include 'alerts/_tabs.html' %}
+<p class="muted">Found automatically from your history: anything charged at a steady rhythm for about the same amount. Going through this list once a year is one of the easiest ways to cut spending.</p>
+
+<section class="tiles">
+  <div class="tile"><div class="tile-label">Bills &amp; subscriptions</div><div class="tile-value">{{ monthly | money(false) }}<span class="unit">/mo</span></div><div class="tile-sub">{{ yearly | money(false) }} a year · {{ bills | length }} items</div></div>
+  <div class="tile"><div class="tile-label">Regular income</div><div class="tile-value">{{ monthly_income | money(false) }}<span class="unit">/mo</span></div><div class="tile-sub">{{ income | length }} source{{ 's' if income | length != 1 }}</div></div>
+</section>
+
+<section class="card">
+  <h2>Bills and subscriptions</h2>
+  <div class="table-wrap">
+  <table class="recurring">
+    <thead><tr><th>Payee</th><th>How often</th><th class="r">Amount</th><th class="r">Per year</th><th>Last</th><th>Next (about)</th><th>Account</th></tr></thead>
+    <tbody>
+    {% for s in bills %}
+      <tr>
+        <td>{{ s.name }}{% if s.category %}<div class="muted small">{{ s.category }}</div>{% endif %}</td>
+        <td>{{ s.cadence }}</td>
+        <td class="r num">{% if s.fixed %}{{ s.last_amount | money }}{% else %}<span class="muted small">varies, about</span> {{ s.typical | money }}{% endif %}
+          {% if not s.fixed %}{% elif s.last_amount > s.prev_amount + 50 %}<div class="up small">▲ from {{ s.prev_amount | money }}</div>
+          {% elif s.last_amount + 50 < s.prev_amount %}<div class="down small">▼ from {{ s.prev_amount | money }}</div>{% endif %}
+        </td>
+        <td class="r num">{{ s.yearly_cost | money(false) }}</td>
+        <td class="nowrap">{{ s.last_date.strftime('%b %d') }}</td>
+        <td class="nowrap">{{ s.next_expected.strftime('%b %d') }}</td>
+        <td class="muted">{{ accounts.get(s.account_id, '') }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Nothing recurring found yet. It needs about three months of history.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if income %}
+<section class="card">
+  <h2>Regular income</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>From</th><th>How often</th><th class="r">Typical</th><th>Last</th><th>Next (about)</th><th>Account</th></tr></thead>
+    <tbody>
+    {% for s in income %}
+      <tr>
+        <td>{{ s.name }}</td><td>{{ s.cadence }}</td><td class="r num">{{ s.typical | money }}</td>
+        <td class="nowrap">{{ s.last_date.strftime('%b %d') }}</td><td class="nowrap">{{ s.next_expected.strftime('%b %d') }}</td>
+        <td class="muted">{{ accounts.get(s.account_id, '') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

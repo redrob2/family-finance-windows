@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Connections · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+<div class="grid-2">
+<section class="card">
+  <h2>SimpleFIN (investment holdings)</h2>
+  {% if sf_connected %}
+    <p><span class="status-dot ok" aria-hidden="true"></span> Connected. {{ links }} accounts seen.</p>
+    {% if sf_last %}<p class="muted small">Last update{% if sf_when %} {{ sf_when[:16].replace('T', ' ') }} UTC{% endif %}: {{ sf_last }}</p>{% endif %}
+    <p class="muted small">Holdings refresh once a day after a sync (SimpleFIN asks apps to stay under 24 requests a day).</p>
+    <form method="post" class="row wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" name="action" value="sf_fetch">Update now</button>
+      <a class="btn" href="{{ url_for('invest.holdings') }}">Link accounts</a>
+      <button class="btn danger" name="action" value="sf_disconnect" data-confirm="Disconnect SimpleFIN? Holdings already saved stay.">Disconnect</button>
+    </form>
+  {% else %}
+    <p class="muted">Use a <strong>new</strong> setup token just for this app, so Actual's connection isn't affected. In the SimpleFIN Bridge dashboard, add a new app connection and copy its setup token.</p>
+    <form method="post" class="stack" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Setup token <textarea name="setup_token" rows="3" required spellcheck="false"></textarea>
+        <small>Used once to get an access key, which is stored encrypted.</small></label>
+      <button class="btn primary" name="action" value="sf_claim">Connect</button>
+    </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Order emails (receipts)</h2>
+  <p class="muted">Reads order confirmations from Amazon, Walmart, Target, Costco and other stores so purchases can be split by item. Read-only: messages aren't marked as read or moved, and only the order details (store, date, items, prices) are kept.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="receipts_enabled" {% if mail.enabled %}checked{% endif %}> Read order emails after each sync</label>
+    <label>Mail server <input name="imap_host" value="{{ mail.host }}"></label>
+    <label>Email address <input name="imap_user" value="{{ mail.user }}" autocomplete="off"></label>
+    <label>App password <input type="password" name="imap_password" value="{{ keep if has_mail_password else '' }}" autocomplete="new-password">
+      <small>Gmail: Google account → Security → 2-Step Verification → App passwords. Not your normal password.</small></label>
+    <label>Folder <input name="imap_folder" value="{{ mail.folder }}">
+      <small>"[Gmail]/All Mail" finds orders even after they're archived.</small></label>
+    <div class="row wrap">
+      <button class="btn" name="action" value="mail_test">Test</button>
+      <button class="btn primary" name="action" value="mail_save">Save</button>
+      {% if mail.enabled %}<button class="btn" name="action" value="mail_fetch">Read new emails now</button>{% endif %}
+    </div>
+    {% if mail_last %}<p class="muted small">Last read {{ mail_last }}.</p>{% endif %}
+  </form>
+</section>
+</div>
+{% endblock %}

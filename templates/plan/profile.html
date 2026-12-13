@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+{% block title %}Your details · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+{% set hh = prof.household %}
+{% set a = prof.assumptions %}
+{% set l = prof.limits %}
+{% if ai_fields %}<p class="muted small">Not sure what to enter? Click ✨ next to a field (or right-click it) for a suggestion based on your data. Shift + right-click gives the normal menu.</p>{% endif %}
+<form method="post" class="stack" id="profile-form" data-ai-fields="{{ ai_fields }}" data-ai-url="{{ url_for('plan.autofill') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grid-2">
+  {% for p in prof.people %}{% set i = loop.index0 %}
+  <section class="card person">
+    <h2>{{ p.name or ('You' if i == 0 else 'Spouse / partner') }}{% if i == 1 %} <span class="muted small">(leave the birth year empty if just one person)</span>{% endif %}</h2>
+
+    <fieldset>
+      <legend>About</legend>
+      <div class="field-grid">
+        <label>Name <input name="p{{ i }}_name" value="{{ p.name }}"></label>
+        <label>Birth year <input name="p{{ i }}_birth_year" value="{{ p.birth_year or '' }}" inputmode="numeric"></label>
+        <label>Birth month
+          <select name="p{{ i }}_birth_month">
+            <option value="">—</option>
+            {% for m in ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] %}<option value="{{ loop.index }}" {% if p.birth_month == loop.index %}selected{% endif %}>{{ m }}</option>{% endfor %}
+          </select><small>optional; gets ages right</small></label>
+        <label>Retire at age <input name="p{{ i }}_retire_age" value="{{ p.retire_age }}" inputmode="numeric"></label>
+        <label>Plan to age <input name="p{{ i }}_live_to" value="{{ p.live_to or '' }}" placeholder="{{ hh.plan_to_age }}" inputmode="numeric">
+          <small>blank = {{ hh.plan_to_age }}</small></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Work and pay</legend>
+      <div class="field-grid">
+        <label>Salary ($/yr) <input name="p{{ i }}_salary" value="{{ '%g' | format(p.salary or 0) }}" inputmode="decimal"></label>
+      </div>
+      <p class="sub-legend">Going part-time before retiring <span class="muted">(optional)</span></p>
+      <div class="field-grid">
+        <label>From age <input name="p{{ i }}_pt_age" value="{{ p.pt_age or '' }}" inputmode="numeric"></label>
+        <label>Days a week <input name="p{{ i }}_pt_days" value="{{ '%g' | format(p.pt_days if p.pt_days is not none else 5) }}" inputmode="decimal"><small>out of 5 now</small></label>
+        <label>Extra costs ($/yr) <input name="p{{ i }}_pt_extra_cost" value="{{ '%g' | format(p.pt_extra_cost or 0) }}" inputmode="decimal">
+          <small>e.g. health insurance if part-time loses coverage</small></label>
+      </div>
+      <small>Pay, 401(k) contributions and employer money are scaled to the days worked.</small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Your 401(k)</legend>
+      <div class="field-grid">
+        <label>You contribute (% of pay) <input name="p{{ i }}_k401_pct" value="{{ '%g' | format(p.k401_pct or 0) }}" inputmode="decimal"></label>
+        <label>Share going to Roth 401(k) (%) <input name="p{{ i }}_roth_share" value="{{ '%g' | format(p.roth_share or 0) }}" inputmode="decimal">
+          <small>0 = all traditional, 100 = all Roth</small></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Employer contributions</legend>
+      {% for key, plan in employer_plans.items() %}
+      <label class="check"><input type="checkbox" name="p{{ i }}_employer_plan" value="{{ key }}" data-hides="employer-manual-{{ i }}" {% if p.employer_plan == key %}checked{% endif %}> {{ plan.label }}</label>
+      <small class="check-help">{{ plan.description }}{% if p.employer_plan == key and ages[i] is not none %}
+        At {{ ages[i] }}: {% for t in plan.base_tiers if ages[i] >= t[0] %}{% if loop.last %}{{ t[1] }}%{% endif %}{% endfor %} automatic, plus up to {{ '%g' | format(plan.match_pct * plan.match_up_to / 100) }}% of pay in match.{% endif %}</small>
+      {% endfor %}
+      <div id="employer-manual-{{ i }}" class="employer-manual">
+      <p class="sub-legend">Match on what you contribute</p>
+      <div class="field-grid">
+        <label>Employer adds (% of yours) <input name="p{{ i }}_match_pct" value="{{ '%g' | format(p.match_pct or 0) }}" inputmode="decimal">
+          <small>100 = dollar-for-dollar, 50 = 50¢ per $1</small></label>
+        <label>…on up to (% of pay) <input name="p{{ i }}_match_up_to" value="{{ '%g' | format(p.match_up_to or 0) }}" inputmode="decimal">
+          <small>e.g. 4</small></label>
+      </div>
+      <p class="sub-legend">Automatic contribution <span class="muted">(given whether or not you contribute)</span></p>
+      <small>% of pay. One row from age 0 for a flat amount, or a row for each step if it rises with age (e.g. 0 → 5, 45 → 6, 50 → 8, 65 → 10).</small>
+      <table class="tier-table">
+        <thead><tr><th>From age</th><th>% of pay</th></tr></thead>
+        <tbody>
+        {% set tiers = p.base_tiers or [] %}
+        {% for row in range(4) %}{% set t = tiers[row] if row < tiers | length else none %}
+          <tr>
+            <td><input name="p{{ i }}_tier{{ row }}_age" value="{{ t[0] if t else '' }}" inputmode="numeric" aria-label="Step {{ row + 1 }}: from age"></td>
+            <td><input name="p{{ i }}_tier{{ row }}_pct" value="{{ '%g' | format(t[1]) if t else '' }}" inputmode="decimal" aria-label="Step {{ row + 1 }}: % of pay"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Other savings</legend>
+      <div class="field-grid">
+        <label>IRA contributions ($/yr) <input name="p{{ i }}_ira" value="{{ '%g' | format(p.ira or 0) }}" inputmode="decimal"></label>
+        <label>IRA type
+          <select name="p{{ i }}_ira_type">
+            <option value="roth" {% if p.ira_roth %}selected{% endif %}>Roth IRA</option>
+            <option value="traditional" {% if not p.ira_roth %}selected{% endif %}>Traditional IRA</option>
+          </select></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Retirement income</legend>
+      <div class="field-grid">
+        <label>Social Security at 67 ($/month) <input name="p{{ i }}_ss_monthly" value="{{ '%g' | format(p.ss_monthly or 0) }}" inputmode="decimal">
+          <small>ssa.gov → my Social Security</small></label>
+        <label>Start Social Security at age <input name="p{{ i }}_ss_claim_age" value="{{ p.ss_claim_age }}" inputmode="numeric"><small>62–70</small></label>
+        <div class="stack-tight">
+          <label>Pension ($/month) <input name="p{{ i }}_pension_monthly" value="{{ '%g' | format(p.pension_monthly or 0) }}" inputmode="decimal"></label>
+          <label class="check small"><input type="checkbox" name="p{{ i }}_pension_cola" {% if p.pension_cola %}checked{% endif %}> rises with inflation</label>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Health insurance before 65</legend>
+      <div class="field-grid">
+        <label>If retired before 65 ($/yr) <input name="p{{ i }}_pre65_health" value="{{ '%g' | format(p.pre65_health or 0) }}" inputmode="decimal"></label>
+      </div>
+      <small>Until Medicare at 65. Marketplace plans for one person in their late 50s or early 60s often cost $8,000–$15,000 a year before subsidies. If you tick "Estimate marketplace subsidies" under Household, enter just the premium here.</small>
+    </fieldset>
+  </section>
+  {% endfor %}
+  </div>
+
+  <section class="card">
+    <h2>Household</h2>
+    <div class="grid-3">
+      <label>Yearly spending in retirement, not counting debt payments ($, today's dollars)
+        <input name="spending" value="{{ '%g' | format(hh.spending) if hh.spending else '' }}" placeholder="{{ '%g' | format(suggested_spending) }}" inputmode="decimal" required>
+        <small>About {{ (suggested_spending * 100) | money(false) }} a year now, from your Actual history{% if suggested_debt %} without {{ (suggested_debt * 100) | money(false) }} of mortgage/loan principal + interest{% endif %}{% if suggested_pets %} and {{ (suggested_pets * 100) | money(false) }} of pet costs{% endif %}. Debt payments are added from Plan → Debts until each is paid off, and pets from Household. Keep property tax, home insurance and escrow in this number.</small></label>
+      <label>Other saving ($/yr, taxable account) <input name="taxable_savings" value="{{ '%g' | format(hh.taxable_savings or 0) }}" inputmode="decimal"></label>
+      <label>HSA contributions ($/yr) <input name="hsa" value="{{ '%g' | format(hh.hsa or 0) }}" inputmode="decimal"></label>
+      <label>Plan until age <input name="plan_to_age" value="{{ hh.plan_to_age }}" inputmode="numeric"><small>for each person, unless set on their card</small></label>
+      <label class="check"><input type="checkbox" name="hsa_family" {% if hh.hsa_family %}checked{% endif %}> HSA has family coverage</label>
+    </div>
+    <fieldset class="top-gap">
+      <legend>Health costs in retirement</legend>
+      <div class="field-grid">
+        <label class="check"><input type="checkbox" name="medicare" {% if hh.medicare %}checked{% endif %}> Add Medicare premiums from 65</label>
+        <label>Supplement plan and out-of-pocket, per person ($/yr) <input name="medicare_extra" value="{{ '%g' | format(hh.medicare_extra or 0) }}" inputmode="decimal"></label>
+        <label class="check"><input type="checkbox" name="aca" {% if hh.aca %}checked{% endif %}> Estimate marketplace subsidies before 65</label>
+      </div>
+      <small>Medicare: Part B and Part D premiums for each retired person from 65 (about {{ medicare_base | money(false) }} a year each in {{ tax_year }}), plus the surcharges higher incomes pay (IRMAA), plus the amount you enter for a supplement (Medigap or Advantage) and out-of-pocket costs. If your retirement spending above already includes these, untick the box. Marketplace subsidies: before 65, what you pay for the premium is capped at a share of income, and the help ends completely above about {{ aca_limit | money(false) }} of income for two people, so large withdrawals in those years cost more.</small>
+    </fieldset>
+    <fieldset class="top-gap">
+      <legend>Taxes</legend>
+      <div class="field-grid">
+        <label>State
+          <select name="tax_state">
+            <option value="NY" {% if hh.tax_state == 'NY' %}selected{% endif %}>New York</option>
+            <option value="SC" {% if hh.tax_state == 'SC' %}selected{% endif %}>South Carolina</option>
+            <option value="other" {% if hh.tax_state == 'other' %}selected{% endif %}>Another state (flat rate)</option>
+          </select></label>
+        <label>State tax rate, if another state (%, 0 if none) <input name="state_tax_rate" value="{{ '%g' | format(hh.state_tax_rate or 0) }}" inputmode="decimal"></label>
+      </div>
+      <small>Federal tax, and New York's or South Carolina's, are worked out each year: brackets, standard deductions, how much Social Security is taxed (neither state taxes it), and required withdrawals from 75. New York leaves out $20,000 a person of retirement income. South Carolina takes off $15,000 a person from 65 and 44% of long-term gains, and its main deduction shrinks as income rises. Filing jointly; single after a spouse dies.</small>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <h2>Big occasional costs <span class="muted small">(today's dollars; set to 0 to leave one out)</span></h2>
+    <div class="field-grid">
+      <label>Cars to replace <input name="cars" value="{{ hh.cars }}" inputmode="numeric"></label>
+      <label>Cost per car, after trade-in ($) <input name="car_price" value="{{ '%g' | format(hh.car_price or 0) }}" inputmode="decimal"></label>
+      <label>Every (years) <input name="car_every" value="{{ hh.car_every }}" inputmode="numeric"></label>
+      <label>Next one in (years) <input name="car_next" value="{{ hh.car_next }}" inputmode="numeric"><small>others are spread out after it</small></label>
+      <label>Stop at age <input name="car_stop_age" value="{{ hh.car_stop_age }}" inputmode="numeric"><small>of the older person</small></label>
+    </div>
+    <div class="field-grid top-gap">
+      <label>Home repairs and upgrades ($/yr) <input name="home_repairs" value="{{ '%g' | format(hh.home_repairs or 0) }}" inputmode="decimal">
+        <small>beyond what's already in normal spending; a common guide is about 1% of the home's value</small></label>
+      <label>Extra travel early in retirement ($/yr) <input name="travel" value="{{ '%g' | format(hh.travel or 0) }}" inputmode="decimal"></label>
+      <label>…for the first (years) <input name="travel_years" value="{{ hh.travel_years }}" inputmode="numeric"></label>
+      <label>Late-life care ($/yr) <input name="late_care" value="{{ '%g' | format(hh.late_care or 0) }}" inputmode="decimal">
+        <small>assisted living or home care</small></label>
+      <label>…for the last (years) <input name="late_care_years" value="{{ hh.late_care_years }}" inputmode="numeric"></label>
+    </div>
+    <small>Cars and home repairs come out of savings before retirement too; travel and care only in retirement.</small>
+  </section>
+
+  <section class="card">
+    <h2>One-time events <span class="muted small">(today's dollars)</span></h2>
+    <p class="muted small">Money coming in or going out once: selling or downsizing the house, an inheritance, a big gift, a new roof. Enter money in as a positive amount and a cost as a negative one. Leave the amount empty to remove a row.</p>
+    <div class="table-wrap">
+    <table class="small">
+      <thead><tr><th>What</th><th>Year</th><th>Amount ($)</th></tr></thead>
+      <tbody>
+      {% for e in (hh.events or []) + [{}, {}] %}
+        <tr>
+          <td><input name="ev_label_{{ loop.index0 }}" value="{{ e.label or '' }}" placeholder="{{ 'e.g. Downsize the house' if loop.first else '' }}" aria-label="What"></td>
+          <td><input name="ev_year_{{ loop.index0 }}" value="{{ e.year or '' }}" inputmode="numeric" size="6" aria-label="Year"></td>
+          <td><input name="ev_amount_{{ loop.index0 }}" value="{{ '%g' | format(e.amount) if e.amount else '' }}" inputmode="decimal" size="10" aria-label="Amount"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <small>Not taxed in the plan: for a house sale, enter what you'd keep after costs and any tax. If downsizing also lowers your costs, lower retirement spending to match.</small>
+  </section>
+
+  <details class="card">
+    <summary><strong>Assumptions</strong> <span class="muted small">— market returns, tax, and the IRS limits</span></summary>
+    <div class="grid-3 top-gap">
+      <label>Stock return (% after inflation) <input name="a_stock_return" value="{{ a.stock_return }}" inputmode="decimal"><small>default {{ assumptions.stock_return }}</small></label>
+      <label>Stock volatility (%) <input name="a_stock_vol" value="{{ a.stock_vol }}" inputmode="decimal"><small>default {{ assumptions.stock_vol }}</small></label>
+      <label>Bond return (% after inflation) <input name="a_bond_return" value="{{ a.bond_return }}" inputmode="decimal"><small>default {{ assumptions.bond_return }}</small></label>
+      <label>Bond volatility (%) <input name="a_bond_vol" value="{{ a.bond_vol }}" inputmode="decimal"></label>
+      <label>Cash return (%) <input name="a_cash_return" value="{{ a.cash_return }}" inputmode="decimal"></label>
+      <label>Tax on pre-tax withdrawals (%) <input name="a_tax_rate" value="{{ a.tax_rate }}" inputmode="decimal"><small>effective rate, all taxes</small></label>
+      <label>Tax on pay (%) <input name="a_work_tax_rate" value="{{ a.work_tax_rate }}" inputmode="decimal"><small>income + payroll; for pay lost to part-time</small></label>
+      <label>Inflation (%/yr) <input name="a_inflation" value="{{ a.inflation }}" inputmode="decimal"><small>shrinks fixed payments (mortgage, most pensions) in today's dollars</small></label>
+      <label>Gain share of taxable sales (%) <input name="a_gain_share" value="{{ a.gain_share }}" inputmode="decimal"><small>the taxed part of selling taxable investments</small></label>
+      <label>Spending after one of you dies (%) <input name="a_survivor_spending" value="{{ a.survivor_spending }}" inputmode="decimal"></label>
+      <label>Spend less after a bad market year (%) <input name="a_flex_cut" value="{{ a.flex_cut }}" inputmode="decimal"><small>0 = never; e.g. 10 cuts retirement spending 10% in a year after the markets fall</small></label>
+      <label>Stocks once retired (%) <input name="a_stocks_at_retirement" value="{{ a.stocks_at_retirement }}" inputmode="decimal"><small>reached gradually over the 10 years before</small></label>
+    </div>
+    <h3 class="top-gap">IRS limits</h3>
+    <div class="grid-3">
+      <label>Year <input name="l_year" value="{{ l.year }}" inputmode="numeric"></label>
+      <label>401(k) <input name="l_k401" value="{{ l.k401 }}" inputmode="numeric"></label>
+      <label>401(k) catch-up 50+ <input name="l_k401_catchup50" value="{{ l.k401_catchup50 }}" inputmode="numeric"></label>
+      <label>401(k) catch-up 60–63 <input name="l_k401_catchup60_63" value="{{ l.k401_catchup60_63 }}" inputmode="numeric"></label>
+      <label>IRA <input name="l_ira" value="{{ l.ira }}" inputmode="numeric"></label>
+      <label>IRA catch-up 50+ <input name="l_ira_catchup50" value="{{ l.ira_catchup50 }}" inputmode="numeric"></label>
+      <label>HSA self <input name="l_hsa_self" value="{{ l.hsa_self }}" inputmode="numeric"></label>
+      <label>HSA family <input name="l_hsa_family" value="{{ l.hsa_family }}" inputmode="numeric"></label>
+      <label>HSA catch-up 55+ <input name="l_hsa_catchup55" value="{{ l.hsa_catchup55 }}" inputmode="numeric"></label>
+      <label>401(k) total, you + employer <input name="l_total_415c" value="{{ l.total_415c }}" inputmode="numeric"></label>
+    </div>
+  </details>
+
+  <div><button class="btn primary" type="submit">Save and see the plan</button></div>
+</form>
+{% endblock %}

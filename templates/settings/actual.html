@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}Settings · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+<div class="grid-2">
+<section class="card">
+  <h2>Actual Budget</h2>
+  <p class="muted">Read-only: the app downloads your budget and never changes anything in Actual. Passwords are stored encrypted.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Server address
+      <input name="server_url" value="{{ s.serverURL }}" placeholder="http://192.168.1.50:4444" required>
+      <small>{% if desktop %}The local server in Actual for Windows, e.g. http://localhost:5005. Actual has to be open for a sync.{% else %}As this container reaches it. Your LAN address is the most reliable.{% endif %}</small>
+    </label>
+    <label>Server password
+      <input type="password" name="password" value="{{ keep if has_password else '' }}" autocomplete="new-password" required>
+    </label>
+    <label>Sync ID
+      <input name="sync_id" value="{{ s.syncId }}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required>
+      <small>In Actual: Settings → Show advanced settings → Sync ID.</small>
+    </label>
+    <label>Budget encryption password <span class="muted">(only if you turned on end-to-end encryption)</span>
+      <input type="password" name="budget_password" value="{{ keep if has_budget_password else '' }}" autocomplete="new-password">
+    </label>
+    <div class="row wrap">
+      <button class="btn" name="action" value="test" type="submit">Test connection</button>
+      <button class="btn primary" name="action" value="save" type="submit">Save</button>
+    </div>
+  </form>
+  {% if report %}
+    {% if report.error %}
+      <div class="notice notice-error" role="alert">{{ report.error }}</div>
+    {% else %}
+      <div class="notice notice-success" role="status">
+        Connected{% if report.serverVersion %} to Actual {{ report.serverVersion }}{% endif %}. Found {{ report.accounts | length }} open accounts: {{ report.accounts | join(', ') }}.
+      </div>
+      {% if report.warning %}<div class="notice notice-warning">{{ report.warning }}</div>{% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Syncing</h2>
+  <p class="muted">Every {{ interval }} hours automatically{% if configured %}, or now:{% else %} once the connection is saved.{% endif %}</p>
+  {% if configured %}
+  <form method="post" action="{{ url_for('settings.sync_now') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn" type="submit" {% if running %}disabled{% endif %}>{{ 'Syncing…' if running else 'Sync now' }}</button>
+  </form>
+  {% endif %}
+  <table class="small runs">
+    <thead><tr><th>When</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td class="nowrap">{{ r.started_at | local_time }}<div class="muted">{{ r.trigger }}</div></td>
+        <td>
+          <span class="status-dot {{ 'ok' if r.status == 'ok' else ('running' if r.status == 'running' else 'bad') }}" aria-hidden="true"></span>
+          {% if r.status == 'ok' %}{{ r.accounts }} accounts, {{ '{:,}'.format(r.transactions) }} transactions{% elif r.status == 'running' %}running{% else %}failed{% endif %}
+          {% if r.message %}<div class="muted">{{ r.message }}</div>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="2" class="muted">No syncs yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+{% block title %}Review · {{ app_name }}{% endblock %}
+{% macro cat_select(name, selected) -%}
+<select name="{{ name }}" aria-label="Category">
+  <option value="">— no category —</option>
+  {% for cid, label in categories %}<option value="{{ cid }}" {% if cid == selected %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Review purchases</h1>
+  <div class="row wrap">
+    <a class="small" href="{{ url_for('review.wegmans') }}">Import Wegmans receipts</a>
+    {% if current_user.is_admin %}<a class="small" href="{{ url_for('settings.connections') }}">Mail connection</a>{% endif %}
+  </div>
+</div>
+<p class="muted">Category suggestions for uncategorized purchases, and order emails matched to the charges they paid for. Check them, then <strong>Approve</strong>: the category (or a split by item) is written into Actual. Nothing changes in Actual until you approve.</p>
+
+{% if not connected %}
+<section class="card narrow"><h2>Connect your email</h2><p>Order emails from Amazon, Walmart, Target and other stores are read from your mailbox (read-only). Set it up in Settings → Connections.</p></section>
+{% endif %}
+
+{% if can_suggest %}
+<section class="card narrow" id="photo">
+  <h2>Receipt photo</h2>
+  <p class="muted small">For a paper receipt from any store: take a photo (two or three for a long one) and Claude reads the store, date, total and each item with a category. It's matched to the card charge and waits here for you to approve, like the others. The photo is sent to Claude to read and isn't kept; only the items are.</p>
+  <form method="post" action="{{ url_for('review.photo') }}" enctype="multipart/form-data" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Photos <input type="file" name="photos" accept="image/*" multiple required data-shrink="2000"></label>
+    <button class="btn primary" type="submit" data-busy="Claude is reading it…">Read receipt</button>
+  </form>
+</section>
+{% endif %}
+
+{% if connected %}
+<section class="card narrow" id="email-auto">
+  <h2>Emailed orders</h2>
+  <form method="post" action="{{ url_for('review.email_auto') }}" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="auto" {% if email_auto %}checked{% endif %}> Approve exact matches automatically</label>
+    <button class="btn small" type="submit">Save</button>
+  </form>
+  <p class="muted small">Amazon, Home Depot and other emailed orders are written to Actual without waiting for you only when the charge equals the order total to the cent, the items plus tax and shipping add up to that total (so nothing was missed reading the email), and every item has a real category, not just the charge's. Anything else waits here.{% if not email_auto and email_ready %} <strong>{{ email_ready | length }}</strong> of the orders below would go through now.{% endif %}</p>
+</section>
+{% endif %}
+
+{% if working %}
+<div class="notice notice-info">{{ working | length }} approved order{{ 's' if working | length != 1 }} being written to Actual… refresh in a minute.</div>
+{% endif %}
+
+<section class="card" id="categories">
+  <div class="card-head">
+    <h2>Category suggestions{% if suggestions %} <span class="badge muted-badge">{{ suggestions | length }}</span>{% endif %}</h2>
+    {% if can_suggest %}
+    <form method="post" action="{{ url_for('review.categories') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn small" name="action" value="suggest" data-busy="Asking Claude…" {% if not waiting %}disabled{% endif %}>
+        {% if waiting %}Suggest categories ({{ waiting }} waiting){% else %}All have suggestions{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if sug_working %}<div class="notice notice-info">{{ sug_working }} approved categor{{ 'ies' if sug_working != 1 else 'y' }} being written to Actual… refresh in a minute.</div>{% endif %}
+  {% if suggestions %}
+  <p class="muted small">Claude's suggestions, most confident first: for uncategorized purchases, and changes from a re-check (below). Change any category, untick what you're not sure about, then approve: the ticked ones are written to Actual. Purchases you change in Actual meanwhile drop off this list. Not sure about one? Tick it and click <em>Ask again</em>.</p>
+  <form method="post" action="{{ url_for('review.categories') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-wrap">
+    <table class="small sug-table">
+      <thead><tr><th class="c"><input type="checkbox" data-check-all="sug" aria-label="Tick all"></th><th>Date</th><th>Purchase</th><th class="r">Amount</th><th>Now</th><th>Suggested</th><th>Why</th></tr></thead>
+      <tbody>
+      {% for s in suggestions %}{% set t = sug_txns.get(s.transaction_id) %}{% if t %}
+        <tr>
+          <td class="c"><input type="checkbox" name="sug" value="{{ s.id }}" {% if s.category_id and s.category_id in cat_names and s.confidence in ('high', 'medium') and s.id not in transfers %}checked{% endif %} aria-label="Include {{ t.imported_payee or t.payee_name }}"></td>
+          <td class="nowrap">{{ t.date.strftime('%b %d') }}</td>
+          <td>{{ t.payee_name or t.imported_payee or '' }}{% if t.payee_name and t.imported_payee and t.imported_payee != t.payee_name %}<div class="muted">{{ t.imported_payee }}</div>{% endif %}<div class="muted">{{ t.account.name if t.account else '' }}</div></td>
+          <td class="r num nowrap">{{ (-t.amount) | money }}</td>
+          <td class="muted">{{ cat_names.get(t.category_id, '') if t.category_id else '—' }}</td>
+          <td>
+            <select name="cat_s{{ s.id }}" aria-label="Category">
+              <option value="">— choose —</option>
+              {% for cid, label in categories %}<option value="{{ cid }}" {% if cid == s.category_id %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <span class="tag conf-{{ s.confidence }}">{{ s.confidence if s.category_id else 'no guess' }}</span>
+            {% if s.category_id and s.category_id not in cat_names %}<div class="muted small">Claude picked a category that's no longer in Actual (removed or hidden). Choose one, or Ask again.</div>{% endif %}
+            {% if s.id in transfers %}<div class="small up">Looks like money moving between your own accounts. In Actual, set the payee to the other account to make it a transfer; it then drops off this list. Only categorize it if that account isn't in Actual.</div>{% endif %}
+            {% if s.status == 'failed' %}<div class="up">{{ s.result }}</div>{% endif %}
+            {% if merchant_counts.get(s.id) %}{% set m = merchant_counts[s.id] %}
+            <label class="check small"><input type="checkbox" name="merch" value="{{ s.id }}"> also {{ m }} other purchase{{ 's' if m != 1 }} from this merchant</label>{% endif %}
+          </td>
+          <td class="muted">{{ s.reason or '' }}</td>
+        </tr>
+      {% endif %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="row wrap top-gap">
+      <button class="btn primary" name="action" value="approve" type="submit">Approve ticked</button>
+      <button class="btn" name="action" value="dismiss" type="submit">Dismiss ticked</button>
+      {% if can_suggest %}<button class="btn" name="action" value="again" type="submit" data-busy="Asking Claude…">Ask again</button>{% endif %}
+    </div>
+  </form>
+  {% elif can_suggest %}
+  <p class="muted">{% if waiting %}{{ waiting }} uncategorized purchase{{ 's' if waiting != 1 }} from the last 90 days. Click "Suggest categories" or wait for the next sync.{% else %}Nothing uncategorized in the last 90 days.{% endif %}</p>
+  {% else %}
+  <p class="muted">Turn on "Suggest categories" in Settings → Claude to get Claude's suggestions here.</p>
+  {% endif %}
+  {% if sug_done %}
+  <details class="top-gap"><summary class="small muted">Recently handled</summary>
+    <table class="small"><tbody>
+    {% for s in sug_done %}{% set t = sug_txns.get(s.transaction_id) %}
+      <tr><td class="nowrap">{{ s.decided_at | local_time }}</td><td>{{ (t.payee_name or t.imported_payee) if t else '' }}</td><td>{{ cat_names.get(s.category_id, '') }}</td><td>{{ s.result }}</td><td>{{ s.decided_by.display_name if s.decided_by else '' }}</td>
+        <td>{% if s.status == 'dismissed' and can_suggest and t %}<form method="post" action="{{ url_for('review.categories') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="sug" value="{{ s.id }}"><button class="btn small" name="action" value="again" data-busy="Asking…">Ask again</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+  </details>
+  {% endif %}
+</section>
+
+{% if can_suggest and older %}
+<section class="card" id="older">
+  <h2>Older purchases without a category</h2>
+  <p class="muted small">Suggestions above only cover the last 90 days. These are older purchases with no category, for example from bank files imported into Actual. Claude suggests a category for each; they join the list above to approve or dismiss, and nothing changes in Actual until you approve. Up to {{ older_limit }} per run, newest first, so approve one batch before asking for the next. Fix transfers on Reports → History check first, so card payments aren't treated as purchases.</p>
+  <p class="small">{% for y, n, cents in older %}<strong>{{ y }}</strong>: {{ n }} purchase{{ 's' if n != 1 }} (about ${{ '%.2f' | format(cents / 100) }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <form method="post" action="{{ url_for('review.categories') }}" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>From <input type="date" name="start" value="{{ (older | last)[0] }}-01-01" max="{{ today.isoformat() }}" required></label>
+    <label>To <input type="date" name="end" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+    <button class="btn primary" name="action" value="older" type="submit" data-busy="Claude is sorting…">Suggest categories</button>
+  </form>
+  <p class="muted small">Costs are estimates; what's actually spent shows in Settings → Claude and counts toward your monthly cap.</p>
+</section>
+{% endif %}
+
+{% if can_suggest %}
+<section class="card" id="recheck">
+  <h2>Re-check categories</h2>
+  <p class="muted small">Claude looks again at purchases that already have a category, for example after you add more specific categories in Actual, and suggests changes where another category clearly fits better. They show up in the list above to approve or dismiss; nothing changes in Actual until you approve. Split purchases and ones matched to a store receipt are left out. Up to 300 purchases per run, newest first.</p>
+  <form method="post" action="{{ url_for('review.categories') }}" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>From <input type="date" name="start" value="{{ recheck_from.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+    <label>To <input type="date" name="end" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+    <label>Which
+      <select name="scope">
+        {% for key, label in scopes %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select></label>
+    <button class="btn primary" name="action" value="recheck" type="submit" data-busy="Claude is re-checking…">Re-check</button>
+  </form>
+</section>
+{% endif %}
+
+{% for o in matched %}
+{% set t = txns.get(o.transaction_id) %}
+<section class="card order" id="order-{{ o.id }}">
+  <div class="card-head">
+    <h2>{{ (o.subject if o.store == 'photo' and o.subject else store_labels.get(o.store, o.store | title)) }} · {{ o.total | money }}</h2>
+    <span class="muted small">Ordered {{ o.order_date.strftime('%b %d') }}{% if o.order_ref %} · #{{ o.order_ref }}{% endif %}</span>
+  </div>
+  {% if t %}
+  <p class="match">Charge: <strong>{{ t.amount | money }}</strong> on {{ t.date.strftime('%b %d') }} · {{ t.account.name if t.account else '' }} · {{ t.payee_name or t.imported_payee }} · now <em>{{ cat_names.get(t.category_id, 'uncategorized') }}</em>
+    {% if o.match_kind == 'manual' %}<span class="tag">linked by hand</span>{% endif %}</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('review.decide', order_id=o.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if o.items %}
+    <div class="table-wrap">
+    <table class="small items">
+      <thead><tr><th>In this charge</th><th>Item</th><th class="r">Price</th><th>Category</th></tr></thead>
+      <tbody>
+      {% for it in o.items %}
+        <tr>
+          <td class="c"><input type="checkbox" name="inc_{{ it.id }}" {% if it.included %}checked{% endif %} aria-label="{{ it.name }} is part of this charge"></td>
+          <td>{{ it.name }}{% if it.department %} <span class="muted small">· {{ it.department }}</span>{% endif %}{% if it.quantity > 1 %} <span class="muted">×{{ it.quantity }}</span>{% endif %}{% if it.source == 'claude' %} <span class="tag" title="{{ it.reason or '' }}">Claude</span>{% elif it.source in ('charge', 'asked') %} <span class="tag guess" title="The app doesn't recognize this item, so it's in the charge's category">guess</span>{% endif %}</td>
+          <td class="r num">{{ it.price | money }}</td>
+          <td>{{ cat_select('cat_' ~ it.id, it.category_id) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if o.total and t and -t.amount != o.total %}<p class="muted small">The charge differs from the {{ 'receipt' if o.store in ('wegmans', 'photo') else 'order' }} total{% if o.store not in ('wegmans', 'photo') %}: Amazon often charges each shipment separately{% endif %}. Untick items that aren't in this charge.</p>{% endif %}
+    <p class="muted small">Different categories become a split in Actual, with tax and shipping shared out in proportion. Item names go in the split notes.</p>
+    {% else %}
+    <p class="muted">No items could be read from this email. You can still set one category for the whole charge in Actual.</p>
+    {% endif %}
+    <div class="row wrap">
+      {% if o.items %}<button class="btn primary" name="action" value="approve" type="submit">Approve</button>{% endif %}
+      <button class="btn" name="action" value="unlink" type="submit">Wrong charge</button>
+      <button class="btn" name="action" value="ignore" type="submit">Skip</button>
+    </div>
+  </form>
+</section>
+{% else %}
+{% if connected %}<section class="card empty"><h2>Nothing to review</h2><p class="muted">New order emails are read after each sync.</p></section>{% endif %}
+{% endfor %}
+
+{% if unmatched %}
+<section class="card">
+  <h2>Orders without a matching charge</h2>
+  <p class="muted small">No charge with exactly this total was found. It may not have posted yet, or the store split it into several charges. Link one by hand if you see it.</p>
+  {% if stale %}
+  <form method="post" action="{{ url_for('review.skip_stale') }}" class="row wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn small" type="submit" data-confirm="Skip {{ stale }} order{{ 's' if stale != 1 }} still without a charge after {{ stale_days }} days?">Skip {{ stale }} older than {{ stale_days }} days</button>
+    <span class="muted small">A charge that late almost never shows up. Skipped orders can be reopened.</span>
+  </form>
+  {% endif %}
+  {% for o in unmatched %}
+  <form method="post" action="{{ url_for('review.decide', order_id=o.id) }}" class="unmatched" id="order-{{ o.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="unmatched-info"><strong>{{ (o.subject if o.store == 'photo' and o.subject else store_labels.get(o.store, o.store | title)) }}</strong> {{ o.total | money }} · {{ o.order_date.strftime('%b %d') }}<div class="muted small">{{ o.items | map(attribute='name') | join(', ') | truncate(140) }}</div></div>
+    {% if cands[o.id] %}
+    <select name="transaction_id" aria-label="Charge for this order">
+      {% for c in cands[o.id] %}<option value="{{ c.id }}">{{ c.date.strftime('%b %d') }} · {{ c.amount | money }} · {{ c.payee_name or c.imported_payee or '' }} · {{ c.account.name if c.account else '' }}</option>{% endfor %}
+    </select>
+    <button class="btn small" name="action" value="link" type="submit">Link</button>
+    {% else %}<span class="muted small">no {{ 'matching' if o.store == 'photo' else store_labels.get(o.store, o.store) }} charges nearby yet</span>{% endif %}
+    <button class="btn small" name="action" value="ignore" type="submit">Skip</button>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if done %}
+<section class="card">
+  <h2>Recently handled</h2>
+  <table class="small">
+    <tbody>
+    {% for o in done %}
+      <tr>
+        <td class="nowrap">{{ o.decided_at | local_time }}</td>
+        <td>{{ (o.subject if o.store == 'photo' and o.subject else store_labels.get(o.store, o.store | title)) }} {{ o.total | money }}</td>
+        <td><span class="status-dot {{ 'ok' if o.status == 'applied' else ('bad' if o.status == 'failed' else '') }}" aria-hidden="true"></span> {{ o.result or o.status }}</td>
+        <td>{{ o.decided_by.display_name if o.decided_by else '' }}</td>
+        <td>{% if o.status in ('failed', 'ignored') %}<form method="post" action="{{ url_for('review.decide', order_id=o.id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small" name="action" value="reopen">Reopen</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

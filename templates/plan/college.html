@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}College · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+
+{% for r in rows %}
+{% set p = r.p %}
+<section class="card">
+  <div class="card-head">
+    <h2>{{ r.goal.child }} · college in {{ p.start_year }}</h2>
+    <form method="post" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="remove"><input type="hidden" name="index" value="{{ r.i }}">
+      <button class="btn small" type="submit" data-confirm="Remove {{ r.goal.child }}'s goal?">Remove</button>
+    </form>
+  </div>
+  <div class="tiles compact">
+    <div class="tile"><div class="tile-label">Saved now</div><div class="tile-value">{{ (r.balance * 100) | money(false) }}</div></div>
+    <div class="tile"><div class="tile-label">Projected at start</div><div class="tile-value">{{ (p.projected * 100) | money(false) }}</div><div class="tile-sub">adding {{ (p.monthly * 100) | money(false) }}/month</div></div>
+    <div class="tile"><div class="tile-label">Goal</div><div class="tile-value">{{ (p.need * 100) | money(false) }}</div><div class="tile-sub">{{ r.goal.years }} years × {{ (r.goal.cost_per_year * 100) | money(false) }}{% if r.goal.share != 100 %} × {{ '%g' | format(r.goal.share) }}%{% endif %}, with costs rising</div></div>
+    <div class="tile"><div class="tile-label">On track</div><div class="tile-value">{{ p.covered | pct if p.covered is not none else '—' }}</div>
+      <div class="tile-sub">{% if p.needed_monthly is not none and p.covered is not none and p.covered < 1 %}{{ (p.needed_monthly * 100) | money(false) }}/month would reach the goal{% elif p.covered and p.covered >= 1 %}goal covered{% endif %}</div></div>
+  </div>
+  {% if not r.goal.account_id %}<p class="muted small">Not linked to a 529 account, so it starts from $0.</p>{% endif %}
+</section>
+{% endfor %}
+
+<section class="card narrow">
+  <h2>{{ 'Add another child' if rows else 'Add a college goal' }}</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <div class="grid-3">
+      <label>Child's name <input name="child" required></label>
+      <label>Birth year <input name="birth_year" inputmode="numeric" required></label>
+      <label>529 account <select name="account_id"><option value="">— none —</option>{% for a in accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+      <label>Starts at age <input name="start_age" value="18" inputmode="numeric"></label>
+      <label>Years <input name="years" value="4" inputmode="numeric"></label>
+      <label>Cost per year ($, today) <input name="cost_per_year" value="{{ default_cost }}" inputmode="decimal">
+        <small>Cost of attendance: in-state public is often $25–35k, private $60–90k.</small></label>
+      <label>Share you plan to cover (%) <input name="share" value="100" inputmode="decimal"></label>
+      <label>Adding each month ($) <input name="monthly" value="0" inputmode="decimal"></label>
+    </div>
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+  <p class="muted small">Projection in today's dollars: college costs are assumed to rise {{ growth }}% a year faster than inflation, and the 529 to shift from stocks toward bonds as college gets closer (about 5% a year after inflation far out, easing to 1%).</p>
+</section>
+{% endblock %}

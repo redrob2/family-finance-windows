@@ -1,0 +1,21 @@
+{% extends 'auth/_layout.html' %}
+{% block title %}Set up · {{ app_name }}{% endblock %}
+{% block card %}
+<h1>Welcome</h1>
+<p class="muted">Create the first account. You'll set up an authenticator app right after.{% if desktop %} This is for this PC only, separate from any account you have on the server version.{% endif %}</p>
+<form method="post" class="stack" autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if not desktop %}
+  <label>Setup code
+    <input name="setup_code" required autocomplete="off" placeholder="ABC123-DEF456-789ABC">
+    <small>Printed in the container's log (Unraid: Docker tab → app icon → Logs).</small>
+  </label>
+  {% endif %}
+  <label>Username <input name="username" required autocomplete="username" pattern="[A-Za-z0-9_.\-]{2,64}"></label>
+  <label>Your name <input name="display_name" autocomplete="name"></label>
+  <label>Password <input type="password" name="password" required minlength="12" autocomplete="new-password">
+    <small>At least 12 characters. A few random words works well.</small></label>
+  <label>Password again <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+  <button class="btn primary" type="submit">Create account</button>
+</form>
+{% endblock %}

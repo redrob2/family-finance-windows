@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block main_class %}auth-page{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <div class="auth-brand">
+    <img src="{{ url_for('static', filename='icons/icon.svg') }}" alt="" width="40" height="40">
+    <span>{{ app_name }}</span>
+  </div>
+  {% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+  {% block card %}{% endblock %}
+</div>
+{% endblock %}

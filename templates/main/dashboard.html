@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% import 'main/_spending_chart.html' as sc %}
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Dashboard</h1>
+  {% include '_sync_status.html' %}
+</div>
+
+{% set sheet = s.sheet %}
+{% if s.data_start and s.history_months < 12 %}
+<div class="notice">History starts {{ s.data_start.strftime('%b %d, %Y') }} ({{ s.history_months }} full month{{ 's' if s.history_months != 1 }}). Averages, "typical" amounts and spending alerts get more reliable with more history: you can import older bank downloads into Actual and they'll show up here after the next sync.</div>
+{% endif %}
+<section class="tiles">
+  <div class="tile hero">
+    <div class="tile-label">Net worth</div>
+    <div class="tile-value">{{ sheet.net_worth | money(false) }}</div>
+    <div class="tile-sub">{{ sheet.assets | money(false) }} assets · {{ (-sheet.liabilities) | money(false) }} debts</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Savings rate</div>
+    <div class="tile-value">{{ s.savings_rate | pct }}</div>
+    <div class="tile-sub">{% if s.savings_months %}of income kept, last {{ s.savings_months if s.savings_months > 1 else '' }} full month{{ 's' if s.savings_months != 1 }}{% else %}after the first full month{% endif %}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Spent this month</div>
+    <div class="tile-value">{{ s.this_month.spending | money(false) }}</div>
+    <div class="tile-sub">{% if s.history_months %}typical month: {{ s.avg_monthly_spending | money(false) }}{% if s.history_months < 6 %} · from {{ s.history_months }} month{{ 's' if s.history_months != 1 }}{% endif %}{% else %}typical month: needs a full month of history{% endif %}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Emergency fund</div>
+    <div class="tile-value">{% if s.emergency_months is not none %}{{ '%.1f' | format(s.emergency_months) }} mo{% else %}—{% endif %}</div>
+    <div class="tile-sub">{{ s.cash | money(false) }} in cash accounts</div>
+  </div>
+</section>
+
+{% if flags %}
+<section class="card">
+  <div class="card-head">
+    <h2>Needs a look</h2>
+    <a class="small" href="{{ url_for('alerts.index') }}">All {{ flags | length }} alert{{ 's' if flags | length != 1 }} →</a>
+  </div>
+  <ul class="alert-list">
+    {% for f in flags[:4] %}
+    <li><span class="dot sev-{{ f.severity }}" aria-hidden="true"></span><span><span class="sr-only">{{ f.severity }}:</span> {{ f.title }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Net worth</h2>
+    <span class="muted small">Month-end. Investment growth shows from the first sync onward; earlier months only include deposits and withdrawals.</span>
+  </div>
+  <figure class="chart">{{ nw_chart }}</figure>
+  <details class="table-view"><summary>Table</summary>
+    <table class="num"><thead><tr><th>Month</th><th>Net worth</th></tr></thead><tbody>
+    {% for p in history | reverse %}<tr><td>{{ p.month | month_label }}</td><td>{{ p.value | money(false) }}</td></tr>{% endfor %}
+    </tbody></table>
+  </details>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h2>Income and spending</h2>
+      <ul class="legend">
+        <li><span class="swatch s1"></span>Income</li>
+        <li><span class="swatch s2"></span>Spending</li>
+      </ul>
+    </div>
+    <figure class="chart">{{ flow_chart }}</figure>
+    <details class="table-view"><summary>Table</summary>
+      <table class="num"><thead><tr><th>Month</th><th>Income</th><th>Spending</th><th>Left over</th></tr></thead><tbody>
+      {% for m in flow | reverse %}<tr><td>{{ m.month | month_label }}{% if m.partial %} <span class="muted">(partial)</span>{% endif %}</td><td>{{ m.income | money(false) }}</td><td>{{ m.spending | money(false) }}</td><td>{{ m.net | money(false) }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Spending by group</h2>
+      <a class="small" href="{{ url_for('main.spending') }}">Charts →</a>
+      <span class="muted small">{% if covered %}last full month vs. the {{ covered }} month{{ 's' if covered != 1 }} before{% else %}"typical" fills in after two full months of history{% endif %}</span>
+    </div>
+    <table class="num compare">
+      <thead><tr><th>Group</th><th>This month</th><th>Last month</th><th>Typical</th><th>Change</th></tr></thead>
+      <tbody>
+      {% for g in groups[:12] %}
+        <tr>
+          <td>{% if g.group != 'Debt payments' %}<a class="plain" href="{{ url_for('main.spending_group', name=g.group) }}">{{ g.group }}</a>{% else %}{{ g.group }}{% endif %}</td>
+          <td>{{ g.this | money(false) }}</td>
+          <td>{{ g.last | money(false) }}</td>
+          <td>{{ g.avg | money(false) }}</td>
+          <td class="{{ '' if g.change is none else ('up' if g.change > 2500 and g.change > g.avg * 0.15 else ('down' if g.change < -2500 else '')) }}">
+            {% if g.change is none %}—{% else %}{% if g.change > 0 %}▲ {% elif g.change < 0 %}▼ {% endif %}{{ g.change | abs | money(false) }}{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">No spending yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+{% if pinned %}
+<div class="pins">
+  {% for t in pinned %}
+  <section class="card">
+    <div class="card-head">
+      <h2><a class="plain" href="{{ t.url }}">{{ t.title }}</a></h2>
+      <form method="post" action="{{ url_for('main.spending_unpin', index=t.index) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn small" type="submit" aria-label="Unpin {{ t.title }}">Unpin</button>
+      </form>
+    </div>
+    <p class="muted small">{{ t.per.label }} · {{ t.d.net | money(false) }}</p>
+    {{ sc.body(t.view, t.d, t.chart, limit=5) }}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Where it is</h2>
+    <a class="small" href="{{ url_for('data.accounts') }}">Edit account types</a>
+  </div>
+  <div class="group-totals">
+    {% for key, label in [('cash','Cash'),('retirement','Retirement'),('investment','Investments'),('property','Property'),('debt','Debts'),('other','Other')] %}
+      {% if sheet.group_totals.get(key) %}
+      <div><div class="tile-label">{{ label }}</div><div class="group-value">{{ sheet.group_totals[key] | money(false) }}</div></div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

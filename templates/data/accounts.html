@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Accounts · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Accounts</h1>
+  <span class="muted">Net worth {{ sheet.net_worth | money }}</span>
+</div>
+<p class="muted">Names and balances come from Actual. The type and owner are this app's own: they decide how each account counts in retirement and investment planning. Types marked <em>guess</em> were picked from the name — check them and save.</p>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="table-wrap">
+  <table class="accounts">
+    <thead><tr><th>Account</th><th class="r">Balance</th><th>Type</th><th>Owner</th><th>In net worth</th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      <tr class="{{ 'closed' if a.closed }}">
+        <td>{{ a.name }}{% if a.off_budget %} <span class="tag">off budget</span>{% endif %}{% if a.closed %} <span class="tag">closed</span>{% endif %}</td>
+        <td class="r num">{{ a.balance | money }}</td>
+        <td>
+          <select name="kind_{{ a.id }}" aria-label="Type of {{ a.name }}">
+            {% for k, label in kinds %}<option value="{{ k }}" {% if k == a.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          {% if not a.kind_confirmed %}<span class="tag guess">guess</span>{% endif %}
+        </td>
+        <td><input name="owner_{{ a.id }}" value="{{ a.owner }}" list="owners" size="10" aria-label="Owner of {{ a.name }}"></td>
+        <td class="c"><input type="checkbox" name="include_{{ a.id }}" {% if a.include_in_net_worth %}checked{% endif %} aria-label="Include {{ a.name }} in net worth"></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No accounts yet — sync with Actual first.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <datalist id="owners"><option value="joint"></option>{% for u in accounts | map(attribute='owner') | unique %}<option value="{{ u }}"></option>{% endfor %}</datalist>
+  {% if accounts %}<p><button class="btn primary" type="submit">Save</button></p>{% endif %}
+</form>
+{% endblock %}

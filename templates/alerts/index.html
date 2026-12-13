@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}Alerts · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Alerts</h1>
+  {% if current_user.is_admin %}<a class="small" href="{{ url_for('settings.alerts') }}">Alert settings</a>{% endif %}
+</div>
+<p class="muted">The watchdog checks every sync for duplicate or unusual charges, price increases, new subscriptions, fees, low balances and more. Tell it what each one was and it learns.</p>
+
+<nav class="tabs">
+  {% for key, (label, _) in views.items() %}
+  <a href="{{ url_for('alerts.index', show=key) }}" {% if view == key %}aria-current="page"{% endif %}>{{ label }}{% if counts[key] and key != 'done' %} <span class="badge {{ 'muted-badge' if key != 'open' }}">{{ counts[key] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if view == 'open' and flags | selectattr('severity', 'equalto', 'info') | list | length > 3 %}
+<form method="post" action="{{ url_for('alerts.all_ok') }}" class="right-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn small" type="submit" data-confirm="Mark every informational alert as seen?">Mark all info as seen</button>
+</form>
+{% endif %}
+
+<div class="flags">
+{% for f in flags %}
+  <article class="flag sev-{{ f.severity }}">
+    <div class="flag-icon" aria-hidden="true">{{ '!!' if f.severity == 'serious' else ('!' if f.severity == 'warning' else 'i') }}</div>
+    <div class="flag-body">
+      <div class="flag-meta">
+        <span class="sev-label">{{ {'serious': 'Serious', 'warning': 'Warning', 'info': 'Info'}[f.severity] }}</span>
+        · {{ checks[f.kind][0] if f.kind in checks else f.kind }}
+        · {{ (f.event_date or f.created_at).strftime('%b %d') }}
+      </div>
+      <h2>{{ f.title }}</h2>
+      {% if f.detail %}<p>{{ f.detail }}</p>{% endif %}
+      {% if f.note %}<p class="muted small">Note: {{ f.note }}</p>{% endif %}
+      {% set note = notes.get('flag:' ~ f.id) %}
+      {% if note %}<div class="ai-note"><span class="ai-label">Claude</span> {{ note }}</div>{% endif %}
+      {% if f.resolved_at %}
+      <p class="muted small">
+        {{ {'ok': 'Looked fine', 'expected': 'Expected — not flagged again', 'problem': 'Following up'}[f.status] if f.status in ('ok','expected','problem') else '' }}
+        · {{ f.resolved_by.display_name if f.resolved_by else '' }} · {{ f.resolved_at | local_time }}
+      </p>
+      {% endif %}
+      {% set ids = f.related_ids or f.transaction_id %}
+      <form method="post" action="{{ url_for('alerts.resolve', flag_id=f.id) }}" class="flag-actions">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="back" value="{{ request.full_path }}">
+        {% if ids %}<a class="btn small" href="{{ url_for('data.transactions', ids=ids) }}">See transaction{{ 's' if f.related_ids }}</a>{% endif %}
+        {% if can_explain and not note %}<button class="btn small" form="explain-{{ f.id }}" type="submit" data-busy="Asking…">Explain</button>{% endif %}
+        {% if f.status == 'open' %}
+          <button class="btn small" name="action" value="ok">Looks fine</button>
+          {% if f.payee_key %}<button class="btn small" name="action" value="expected" title="Don't raise this kind of alert for this again">Expected — stop flagging</button>{% endif %}
+          <button class="btn small danger" name="action" value="problem">It's a problem</button>
+          <input name="note" placeholder="Note (optional)" maxlength="1000" class="note">
+        {% elif f.status == 'problem' %}
+          <input name="note" placeholder="What happened?" maxlength="1000" class="note" value="">
+          <button class="btn small" name="action" value="ok">Sorted out</button>
+        {% else %}
+          <button class="btn small" name="action" value="reopen">Reopen</button>
+        {% endif %}
+      </form>
+    </div>
+  </article>
+  {% if can_explain %}
+  <form method="post" action="{{ url_for('ai.explain') }}" id="explain-{{ f.id }}" class="hidden-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="subject" value="flag:{{ f.id }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+  </form>
+  {% endif %}
+{% else %}
+  <section class="card empty">
+    {% if view == 'open' %}<h2>All clear</h2><p class="muted">Nothing needs a look right now. New alerts appear after each sync.</p>
+    {% else %}<p class="muted">Nothing here.</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

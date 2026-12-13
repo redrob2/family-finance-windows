@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}Alert settings · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% include 'settings/_tabs.html' %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>What to watch for</h2>
+    <form method="post" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn small" name="action" value="run_now">Check now</button>
+    </form>
+  </div>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save_checks">
+    <div class="checks-grid">
+      {% for key, (label, desc) in checks.items() %}
+      <div>
+        <label class="check"><input type="checkbox" name="check_{{ key }}" {% if key in enabled %}checked{% endif %}> {{ label }}</label>
+        <small>{{ desc }}</small>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="grid-3">
+      <label>Large purchase over ($) <input name="watch_large_purchase" value="{{ s.watch_large_purchase | float | round | int }}" inputmode="decimal"></label>
+      <label>Warn when checking may drop below ($) <input name="watch_low_balance" value="{{ s.watch_low_balance | float | round | int }}" inputmode="decimal"></label>
+      <label>Unusual only if at least this much over normal ($) <input name="watch_unusual_min" value="{{ s.watch_unusual_min | float | round | int }}" inputmode="decimal"></label>
+    </div>
+    <label>App address for links in notifications <span class="muted">(optional)</span>
+      <input name="app_url" value="{{ app_url }}" placeholder="http://192.168.1.50:8124">
+      <small>How you open the app on the home network or VPN. Tapping a notification opens this.</small>
+    </label>
+    <div><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</section>
+
+<div class="grid-2">
+<section class="card">
+  <h2>Home Assistant</h2>
+  <p class="muted">Pushes alerts to your phones through the Home Assistant companion app.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="ha_enabled" {% if ha.enabled %}checked{% endif %}> Send alerts to Home Assistant</label>
+    <label>Home Assistant address <input name="ha_url" value="{{ ha.url }}" placeholder="http://192.168.1.21:8123">
+      <small>Use the IP address: the container can't look up homeassistant.local names.</small></label>
+    <label>Long-lived access token
+      <input type="password" name="ha_token" value="{{ keep if has_ha_token else '' }}" autocomplete="new-password">
+      <small>In Home Assistant: your profile → Security → Long-lived access tokens → Create token.</small>
+    </label>
+    <label>Notify services
+      <input name="ha_services" value="{{ ha.services | join(', ') }}" placeholder="mobile_app_robs_phone, mobile_app_partners_phone">
+      <small>Comma-separated. Find them in Developer tools → Actions, search "notify.mobile_app".</small>
+    </label>
+    <label>Send
+      <select name="ha_min">{% for k, label in severities.items() %}<option value="{{ k }}" {% if ha.min == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <div class="row wrap">
+      <button class="btn" name="action" value="test_ha">Send test</button>
+      <button class="btn primary" name="action" value="save_ha">Save</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Email</h2>
+  <p class="muted">For a record of alerts, or for anyone not on Home Assistant.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="email_enabled" {% if mail.enabled %}checked{% endif %}> Email alerts</label>
+    <div class="grid-3">
+      <label>Mail server <input name="smtp_host" value="{{ mail.host }}" placeholder="smtp.gmail.com"></label>
+      <label>Port <input name="smtp_port" value="{{ mail.port }}" inputmode="numeric"></label>
+      <label>Security
+        <select name="smtp_security">
+          {% for k, label in [('starttls', 'STARTTLS (587)'), ('ssl', 'SSL/TLS (465)'), ('none', 'None')] %}<option value="{{ k }}" {% if mail.security == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Username <input name="smtp_user" value="{{ mail.user }}" autocomplete="off"></label>
+    <label>Password <input type="password" name="smtp_password" value="{{ keep if has_smtp_password else '' }}" autocomplete="new-password">
+      <small>With Gmail, use an App Password (Google account → Security → App passwords).</small></label>
+    <label>From <input name="email_from" value="{{ mail.sender if mail.sender != mail.user else '' }}" placeholder="same as username"></label>
+    <label>Send to <input name="email_to" value="{{ mail.to | join(', ') }}" placeholder="you@example.com, partner@example.com"></label>
+    <label>Send
+      <select name="email_min">{% for k, label in severities.items() %}<option value="{{ k }}" {% if mail.min == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <label class="check"><input type="checkbox" name="email_details" {% if mail.details %}checked{% endif %}> Include amounts and merchants in the email</label>
+    <small>Off: the email only says there are new alerts, so no financial details pass through your mail provider.</small>
+    <div class="row wrap">
+      <button class="btn" name="action" value="test_email">Send test</button>
+      <button class="btn primary" name="action" value="save_email">Save</button>
+    </div>
+  </form>
+</section>
+</div>
+
+<div class="grid-2">
+<section class="card">
+  <h2>Marked as expected</h2>
+  <p class="muted">These won't be flagged again. Remove one to start watching it again.</p>
+  <table class="small">
+    <tbody>
+    {% for row in suppressions %}
+      <tr>
+        <td>{{ row.label }}<div class="muted">{{ checks[row.kind][0] if row.kind in checks else row.kind }} · {{ row.created_by.display_name if row.created_by else '' }}</div></td>
+        <td class="r">
+          <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="suppression_id" value="{{ row.id }}">
+            <button class="btn small" name="action" value="unsuppress">Watch again</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td class="muted">Nothing yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Recently sent</h2>
+  <table class="small">
+    <tbody>
+    {% for n in log %}
+      <tr>
+        <td class="nowrap">{{ n.at | local_time }}</td>
+        <td>{{ 'Home Assistant' if n.channel == 'ha' else 'Email' }}</td>
+        <td><span class="status-dot {{ 'ok' if n.ok else 'bad' }}" aria-hidden="true"></span> {{ n.summary }}{% if n.error %}<div class="muted">{{ n.error }}</div>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td class="muted">Nothing sent yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+</div>
+{% endblock %}

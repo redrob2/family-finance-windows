@@ -1,0 +1,10 @@
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  <a href="{{ url_for('settings.actual') }}" {% if ep == 'settings.actual' %}aria-current="page"{% endif %}>Actual</a>
+  <a href="{{ url_for('settings.alerts') }}" {% if ep == 'settings.alerts' %}aria-current="page"{% endif %}>Alerts</a>
+  <a href="{{ url_for('settings.connections') }}" {% if ep == 'settings.connections' %}aria-current="page"{% endif %}>Connections</a>
+  <a href="{{ url_for('settings.claude') }}" {% if ep == 'settings.claude' %}aria-current="page"{% endif %}>Claude</a>
+  <a href="{{ url_for('settings.backups') }}" {% if ep == 'settings.backups' %}aria-current="page"{% endif %}>Backups</a>
+  <a href="{{ url_for('settings.people') }}" {% if ep == 'settings.people' %}aria-current="page"{% endif %}>People</a>
+  <a href="{{ url_for('settings.activity') }}" {% if ep == 'settings.activity' %}aria-current="page"{% endif %}>Activity log</a>
+</nav>

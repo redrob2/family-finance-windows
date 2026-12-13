@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+{% import 'main/_spending_chart.html' as sc %}
+{% block title %}Spending · {{ app_name }}{% endblock %}
+{% macro qs(extra) -%}{{ url_for('main.spending', **dict(dict(links, **extra) | dictsort | selectattr('1') | list)) }}{%- endmacro %}
+{% block content %}
+<div id="spending-root">
+<div class="page-head">
+  <h1>Spending</h1>
+</div>
+
+<div class="spend-filters">
+  <nav class="chips" aria-label="Period">
+    {% for key, label in periods %}
+      {% if key == 'custom' %}
+        <a class="chip" href="{{ qs({'view': p.view, 'period': 'custom', 'start': per.start.isoformat(), 'end': per.end.isoformat()}) }}" {% if p.period == 'custom' %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% else %}
+        <a class="chip" href="{{ qs({'view': p.view, 'period': key}) }}" {% if p.period == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <form method="get" class="row wrap">
+    {% for k, v in p.items() if v and k not in ('who', 'start', 'end') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% if p.period == 'custom' %}
+      <label class="small">From <input type="date" name="start" value="{{ per.start.isoformat() }}"></label>
+      <label class="small">To <input type="date" name="end" value="{{ per.end.isoformat() }}"></label>
+    {% endif %}
+    {% if owners | length > 2 %}
+    <label class="small">Whose <select name="who" data-autosubmit>
+      {% for v, label in owners %}<option value="{{ v }}" {% if p.who == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    {% endif %}
+    {% if p.period == 'custom' %}<button class="btn small" type="submit">Show</button>{% endif %}
+  </form>
+</div>
+
+<p class="crumbs">
+  {% for name, url in crumbs %}{% if url and not loop.last %}<a href="{{ url }}">{{ name }}</a> › {% else %}<strong>{{ name }}</strong>{% endif %}{% endfor %}
+  <span class="muted"> · {{ per.label }}{% if p.who %} · {{ dict(owners)[p.who] }}'s accounts{% endif %}</span>
+</p>
+
+<section class="tiles">
+  <div class="tile"><div class="tile-label">Spent</div><div class="tile-value">{{ d.net | money(false) }}</div>
+    <div class="tile-sub">{{ per.label }}</div></div>
+  {% if d.prev_total is not none %}
+  {% set change = d.net - d.prev_total %}
+  <div class="tile"><div class="tile-label">Before that</div><div class="tile-value">{{ d.prev_total | money(false) }}</div>
+    {% if per.prev_partial %}<div class="tile-sub">{{ per.prev_start.strftime('%b %Y') }} – {{ per.prev_end.strftime('%b %Y') }}, but history only starts {{ per.history_start.strftime('%b %d, %Y') }}, so this is too low to compare</div>
+    {% else %}<div class="tile-sub {{ 'up' if change > 2500 else ('down' if change < -2500 else '') }}">{% if change > 0 %}▲{% elif change < 0 %}▼{% endif %} {{ change | abs | money(false) }} {{ 'more' if change > 0 else 'less' }} this period</div>{% endif %}</div>
+  {% endif %}
+  {% if per.months | length > 1 %}
+  <div class="tile"><div class="tile-label">Per month</div><div class="tile-value">{{ (d.net / per.months | length) | round | int | money(false) }}</div>
+    <div class="tile-sub">average of {{ per.months | length }} months</div></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ {'groups': 'By category group', 'categories': 'By category', 'merchants': 'By merchant'}[lv.kind] }}</h2>
+    <nav class="chips" aria-label="Chart">
+      {% for key, label in views %}<a class="chip" href="{{ qs({'view': key, 'period': p.period, 'start': p.start, 'end': p.end}) }}" {% if p.view == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+  {{ sc.body(p.view, d, chart) }}
+  {% if lv.kind != 'merchants' and p.view in ('share', 'compare') %}<p class="muted small">Click a name to see what's inside it.</p>{% endif %}
+  {% if can_pin %}
+  <form method="post" action="{{ url_for('main.spending_pin') }}" class="pin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for k, v in p.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="small">Title <input name="title" value="{{ default_title }}" maxlength="60"></label>
+    <button class="btn small" type="submit">Pin to dashboard</button>
+  </form>
+  {% else %}<p class="muted small top-gap">The dashboard already has {{ max_pins }} pinned charts; unpin one there to add this.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>The numbers</h2>
+  <div class="table-wrap">
+  <table class="num">
+    <thead><tr><th>{{ {'groups': 'Group', 'categories': 'Category', 'merchants': 'Merchant'}[lv.kind] }}</th><th>Spent</th><th>Share</th>{% if d.prev_total is not none %}<th>Before</th><th>Change</th>{% endif %}{% if per.months | length > 1 %}<th>Per month</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in d.rows %}
+      <tr>
+        <td><span class="swatch {{ r.slot }}" aria-hidden="true"></span> {% if r.url %}<a href="{{ r.url }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
+        <td>{{ r.total | money(false) }}</td>
+        <td>{{ '%.1f' | format(r.share * 100) }}%</td>
+        {% if d.prev_total is not none %}
+        <td>{{ (r.prev or 0) | money(false) }}</td>
+        <td class="{{ 'up' if r.change > 2500 else ('down' if r.change < -2500 else '') }}">{% if r.change > 0 %}▲{% elif r.change < 0 %}▼{% endif %} {{ r.change | abs | money(false) }}</td>
+        {% endif %}
+        {% if per.months | length > 1 %}<td>{{ (r.total / per.months | length) | round | int | money(false) }}</td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">No spending in this period.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if d.rows %}<tfoot><tr><th>Total</th><th>{{ d.net | money(false) }}</th><th></th>{% if d.prev_total is not none %}<th>{{ d.prev_total | money(false) }}</th><th></th>{% endif %}{% if per.months | length > 1 %}<th></th>{% endif %}</tr></tfoot>{% endif %}
+  </table>
+  </div>
+  {% if per.months | length > 1 and d.rows %}
+  <details class="table-view top-gap">
+    <summary>Month by month</summary>
+    <div class="table-wrap">
+    <table class="num small">
+      <thead><tr><th></th>{% for m in per.months %}<th>{{ m.strftime("%b '%y") }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for r in d.rows[:25] %}<tr><td>{{ r.name }}</td>{% for v in r.monthly %}<td>{{ v | money(false) }}</td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% endif %}
+  {% if per.prev_partial and d.prev_total is not none %}<p class="notice notice-warning small top-gap">The "Before" column covers {{ per.prev_start.strftime('%b %Y') }} – {{ per.prev_end.strftime('%b %Y') }}, but your history only starts {{ per.history_start.strftime('%b %d, %Y') }}, so those amounts are too low to compare. Import older bank files into Actual to fill it in.</p>{% endif %}
+  <p class="muted small top-gap">Purchases in your spending accounts, with refunds subtracted. Transfers between your own accounts, income, and retirement or investment accounts aren't spending. "Before" is the same length of time just before this period. Colors stay with the same {{ {'groups': 'group', 'categories': 'category', 'merchants': 'merchant'}[lv.kind] }} whatever the period: the 7 biggest over all time each have their own, the rest are grouped as Other.</p>
+</section>
+</div>
+{% endblock %}

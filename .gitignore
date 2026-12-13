@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+/data/
+/instance/
+*.db
+*.db-journal
+*.key
+node_modules/
+.pytest_cache/
+.claude/
+/build/

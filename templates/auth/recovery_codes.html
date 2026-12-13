@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Recovery codes · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Save your recovery codes</h1>
+  <p>Each code signs you in once if you lose your phone. Store them in your password manager or print them. <strong>They won't be shown again.</strong></p>
+  <ul class="codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  {% if not first %}<p class="muted">Your old recovery codes no longer work.</p>{% endif %}
+  <p><a class="btn primary" href="{{ url_for('main.dashboard') if first else url_for('auth.account') }}">I saved them</a></p>
+</section>
+{% endblock %}

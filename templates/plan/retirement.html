@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+{% block title %}Retirement · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+
+{% set pct_ok = result.success * 100 %}
+<section class="tiles">
+  <div class="tile hero">
+    <div class="tile-label">Chance the money lasts</div>
+    <div class="tile-value">{{ '%.0f' | format(pct_ok) }}%</div>
+    <div class="tile-sub">to age {{ profile.household.plan_to_age }}, in {{ '{:,}'.format(2222) }} simulated markets
+      · <span class="{{ 'pos' if pct_ok >= 85 else ('up' if pct_ok < 70 else '') }}">{{ 'on track' if pct_ok >= 85 else ('worth adjusting' if pct_ok < 70 else 'close') }}</span></div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Spending you could sustain</div>
+    <div class="tile-value">{{ (sustainable * 100) | money(false) }}<span class="unit">/yr</span></div>
+    <div class="tile-sub">with 90% confidence · you planned {{ (inp.spending * 100) | money(false) }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">At retirement (typical)</div>
+    <div class="tile-value">{{ (result.at_retirement.p50 * 100) | money(false) }}</div>
+    <div class="tile-sub">bad luck: {{ (result.at_retirement.p10 * 100) | money(false) }} · in today's dollars</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Saving now</div>
+    <div class="tile-value">{{ (saving_now * 100) | money(false) }}<span class="unit">/yr</span></div>
+    <div class="tile-sub">including employer contributions{% if inp.roth_save | sum %} · {{ ((inp.roth_save | sum) * 100) | money(false) }} to Roth 401(k){% endif %}</div>
+  </div>
+</section>
+
+{% if employer %}
+<div class="notice">
+  {% for who, now_pct, tiers, p in employer %}<strong>{{ who }}</strong>'s employer adds {{ '%g' | format(now_pct) }}% of pay automatically now{% set later = tiers | selectattr('1', 'gt', now_pct) | list %}{% if later %}, rising to {% for t in later %}{{ '%g' | format(t[1]) }}% at {{ t[0] }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}{% if p.match_pct %}, plus a {{ '%g' | format(p.match_pct) }}% match on up to {{ '%g' | format(p.match_up_to) }}% of pay{% endif %}. The plan includes the increases. {% endfor %}
+</div>
+{% endif %}
+{% if missed %}
+<div class="notice notice-warning">
+  {% for who, amount in missed %}<strong>{{ who }}</strong> is leaving about {{ (amount * 100) | money(false) }} a year of employer match unclaimed: contributing up to the match limit captures it. {% endfor %}
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Investment balances over time</h2>
+    <ul class="legend"><li><span class="swatch s1"></span>Typical</li><li><span class="swatch band"></span>Middle 80% of outcomes</li></ul>
+  </div>
+  <figure class="chart">{{ chart }}</figure>
+  <p class="muted small">Ages along the bottom are {{ people[0].name or 'the first person' }}'s. Today's dollars. The dip after retirement is spending; the floor of the band is "bad luck" (the worst 10% of markets).</p>
+  <details class="table-view"><summary>Table</summary>
+    <table class="num"><thead><tr><th>Age</th><th>Bad luck (10%)</th><th>Typical</th><th>Good luck (90%)</th></tr></thead><tbody>
+    {% for b in bands %}{% if loop.index0 % 5 == 0 or loop.last %}<tr><td>{{ b.age }}</td><td>{{ b.p10 | money(false) }}</td><td>{{ b.p50 | money(false) }}</td><td>{{ b.p90 | money(false) }}</td></tr>{% endif %}{% endfor %}
+    </tbody></table>
+  </details>
+</section>
+
+<div class="grid-2">
+<section class="card">
+  <h2>What if…</h2>
+  <table class="num">
+    <thead><tr><th>Change</th><th>Chance it lasts</th></tr></thead>
+    <tbody>
+      <tr><td>Your plan as entered</td><td><strong>{{ '%.0f' | format(pct_ok) }}%</strong></td></tr>
+      {% for w in what_ifs %}
+      {% set d = (w.success - result.success) * 100 %}
+      <tr><td>{{ w.label }}</td><td>{{ '%.0f' | format(w.success * 100) }}% <span class="small {{ 'pos' if d >= 1 else ('up' if d <= -1 else 'muted') }}">({{ '%+.0f' | format(d) }})</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Contribution limits ({{ profile.limits.year }})</h2>
+  <table class="num">
+    <thead><tr><th>Account</th><th>Planned</th><th>Limit</th><th>Room left</th></tr></thead>
+    <tbody>
+    {% for r in limits %}
+      <tr><td>{{ r.kind }}<div class="muted small">{{ r.who }}</div></td><td>{{ (r.planned * 100) | money(false) }}</td><td>{{ (r.limit * 100) | money(false) }}</td><td>{{ ((r.limit - r.planned) * 100) | money(false) if r.planned < r.limit else 'maxed' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Limits rise most years; update them under Your details. Employer match doesn't count toward your 401(k) limit.</p>
+</section>
+</div>
+
+<div class="grid-2">
+<section class="card">
+  <h2>Starting point</h2>
+  <table class="num">
+    <tbody>
+      <tr><td>Pre-tax (401k, traditional IRA)</td><td>{{ (balances.pretax * 100) | money(false) }}</td></tr>
+      <tr><td>Tax-free (Roth, HSA)</td><td>{{ (balances.roth * 100) | money(false) }}</td></tr>
+      <tr><td>Taxable investments</td><td>{{ (balances.taxable * 100) | money(false) }}</td></tr>
+      <tr><td>Stocks in the mix now → at retirement</td><td>{{ '%.0f' | format(stock * 100) }}% → {{ '%.0f' | format([stock * 100, profile.assumptions.stocks_at_retirement] | min) }}%</td></tr>
+      <tr><td>Average fund fee</td><td>{{ (fee * 100) | fee_pct }}</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">From account types on the Accounts page. Cash, the 529 and your home aren't counted as retirement money.</p>
+</section>
+<section class="card">
+  <h2>Social Security</h2>
+  {% if ss_rows %}
+  <table class="num"><thead><tr><th>Who</th><th>Claim at</th><th>Monthly (today's $)</th></tr></thead><tbody>
+  {% for who, age, monthly in ss_rows %}<tr><td>{{ who }}</td><td>{{ age }}</td><td>{{ (monthly * 100) | money(false) }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muted small">Claiming before 67 lowers the benefit for life (up to 30% at 62); each year waited after 67 adds 8%, until 70. Get your estimate at ssa.gov → my Social Security.</p>
+  {% else %}
+  <p class="muted">No Social Security estimate entered. Add yours from ssa.gov (my Social Security → "estimated benefit at full retirement age") under <a href="{{ url_for('plan.profile') }}">Your details</a>; leaving it out makes the plan look much worse than it is.</p>
+  {% endif %}
+</section>
+</div>
+
+<section class="card">
+  <h2>Debt payments in the plan</h2>
+  {% if debt_rows %}
+  <table class="num">
+    <thead><tr><th>Debt</th><th>Payment</th><th>Paid off</th></tr></thead>
+    <tbody>
+    {% for d in debt_rows %}
+      <tr><td>{{ d.name }}</td>
+        <td>{{ (d.min_payment * 100) | money(false) if d.min_payment else '—' }}{% if d.min_payment %}/mo{% endif %}</td>
+        <td>{% if d.ends %}{{ d.ends }}{% elif not d.min_payment or d.apr is none %}<span class="up">no payment entered: not counted</span>{% else %}<span class="up">never at this payment</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Payments are added to retirement spending only until each debt is paid off (from Plan → Debts: balance, rate and payment). Before retirement they come out of pay like other spending. Cards paid in full each month aren't debts here.</p>
+  {% else %}
+  <p class="muted">No mortgage or loans. Card balances paid in full each month aren't counted as debt.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>How this works</h2>
+  <ul class="small muted assumptions">
+    <li>Each simulated year draws a random market return: stocks average {{ profile.assumptions.stock_return }}% after inflation (ups and downs of ±{{ profile.assumptions.stock_vol }}% in a typical year), bonds {{ profile.assumptions.bond_return }}%. Fund fees are taken off.</li>
+    <li>While anyone works, contributions and the match go in and household spending is assumed to come from pay. After retirement, spending comes from Social Security and pensions first, then taxable savings, then pre-tax accounts (grossed up for income tax), then Roth/HSA. Extra required withdrawals that aren't needed are reinvested in a taxable account.</li>
+    <li>Mortgage and loan payments are added to spending in retirement only until each is paid off.</li>
+    <li>{% if profile.household.tax_state == 'none' %}Taxes: a flat {{ profile.assumptions.work_tax_rate }}% on pay and {{ profile.assumptions.tax_rate }}% on pre-tax withdrawals.{% else %}Taxes are worked out each year: federal brackets and deductions, the taxable part of Social Security, {% if profile.household.tax_state == 'NY' %}New York (no tax on Social Security, $20,000 a person of retirement income excluded from 60){% elif profile.household.tax_state == 'SC' %}South Carolina (no tax on Social Security, $15,000 a person off from age 65, 44% of long-term gains left out, and no further rate cuts assumed){% else %}a flat {{ profile.household.state_tax_rate }}% state tax{% endif %}, and payroll tax on pay. Required withdrawals from pre-tax accounts start at 75.{% if tax_note %} In {{ tax_note.year }}, the first fully retired year, about {{ (tax_note.base_tax * 100) | money(false) }} of tax is due on Social Security and pensions alone, and a $50,000 withdrawal from pre-tax accounts would cost about {{ (tax_note.tax_on_50k * 100) | money(false) }} more.{% endif %}{% endif %}</li>
+    <li>Social Security includes the spousal benefit (up to half the other's full benefit); after a death the survivor keeps the larger check and spending drops to {{ profile.assumptions.survivor_spending }}%.</li>
+    <li>Fixed payments (the mortgage's principal + interest, pensions without a cost-of-living raise) shrink by {{ profile.assumptions.inflation }}% a year in today's dollars.</li>
+    <li>Big occasional costs: {{ profile.household.cars }} car{{ 's' if profile.household.cars != 1 }} at {{ (profile.household.car_price * 100) | money(false) }} every {{ profile.household.car_every }} years, {{ (profile.household.home_repairs * 100) | money(false) }}/yr home repairs, {{ (profile.household.travel * 100) | money(false) }}/yr extra travel for {{ profile.household.travel_years }} years, {{ (profile.household.late_care * 100) | money(false) }}/yr care for the last {{ profile.household.late_care_years }} years.</li>
+    <li>Contributions are capped at the IRS limits.</li>
+    {% if profile.household.medicare %}<li>Medicare from 65: Part B and D premiums for each retired person, {{ (profile.household.medicare_extra * 100) | money(false) }} a year each for a supplement and out-of-pocket costs, and the surcharges higher incomes pay (IRMAA).</li>{% endif %}
+    {% if profile.household.aca %}<li>Before 65, the marketplace premium is capped at a share of income, with no help above four times the poverty line.</li>{% endif %}
+    {% if profile.household.events %}<li>One-time events: {% for e in profile.household.events %}{{ e.label }} {{ (e.amount * 100) | money(false) }} in {{ e.year }}{{ ', ' if not loop.last }}{% endfor %}.</li>{% endif %}
+    {% if profile.assumptions.flex_cut %}<li>In a year after the markets fall, retirement spending is cut by {{ profile.assumptions.flex_cut }}%.</li>{% endif %}
+    <li>Everything is in today's dollars. Not modeled: itemized deductions, tax credits, or changes in tax law. Medicare surcharges use the same year's income (the real rule looks back two years). Taxes are an estimate, not a tax return.</li>
+  </ul>
+</section>
+{% endblock %}

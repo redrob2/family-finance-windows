@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}Year-end {{ year }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Year-end summary</h1>
+  <form method="get" class="row">
+    <label class="small">Year <select name="year" data-autosubmit>
+      {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </select></label>
+    <a class="btn small" href="{{ url_for('main.year_end_csv', year=year) }}">Download CSV</a>
+    <button class="btn small" type="button" data-print>Print</button>
+  </form>
+</div>
+{% include 'main/_reports_tabs.html' %}
+<p class="muted">What tax time asks for, from what's in Actual for {{ year }}. It's a starting point for you or your tax preparer, not a tax return: check it against the forms you receive (1099-SA, 5498, W-2 box 12, donation letters).</p>
+
+<section class="tiles">
+  {% for kind, s in d.sections.items() %}
+  <div class="tile"><div class="tile-label">{{ s.label }}</div><div class="tile-value">{{ s.total | money(false) }}</div>
+    <div class="tile-sub">{{ s.txns | length }} payment{{ 's' if s.txns | length != 1 }}</div></div>
+  {% endfor %}
+  {% set into = d.contributions | sum(attribute='total') %}
+  <div class="tile"><div class="tile-label">Into HSA, retirement &amp; 529</div><div class="tile-value">{{ into | money(false) }}</div>
+    <div class="tile-sub">{{ d.contributions | length }} account{{ 's' if d.contributions | length != 1 }}</div></div>
+</section>
+
+{% for kind, s in d.sections.items() %}
+<section class="card">
+  <h2>{{ s.label }}</h2>
+  {% if s.categories %}
+  <p class="muted small">From {{ s.categories | join(', ') }}.{% if kind == 'charity' %} A gift of $250 or more needs a written acknowledgment from the charity to be deducted.{% endif %}{% if kind == 'medical' %} Only the part above 7.5% of your adjusted gross income is deductible, and only if you itemize; costs paid from an HSA don't count again.{% endif %}</p>
+  {% else %}
+  <p class="muted small">No category is set to count here. Pick them under <a href="#which">Which categories count</a>.</p>
+  {% endif %}
+  {% if s.payees %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Paid to</th><th class="r">Payments</th><th class="r">Total</th></tr></thead>
+    <tbody>
+    {% for p in s.payees %}<tr><td>{{ p.name }}</td><td class="r num">{{ p.count }}</td><td class="r num">{{ p.total | money }}</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th>Total</th><th></th><th class="r num">{{ s.total | money }}</th></tr></tfoot>
+  </table>
+  </div>
+  <details class="top-gap">
+    <summary>Every payment</summary>
+    <div class="table-wrap">
+    <table class="small">
+      <thead><tr><th>Date</th><th>Paid to</th><th>Category</th><th class="r">Amount</th></tr></thead>
+      <tbody>
+      {% for r in s.txns %}<tr><td class="nowrap">{{ r.t.date.strftime('%b %d') }}</td><td>{{ r.t.payee_name or r.t.imported_payee or '' }}</td><td class="muted">{{ r.category }}</td><td class="r num">{{ (-r.t.amount) | money }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% elif s.categories %}
+  <p class="muted">Nothing in {{ year }}.</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Money into HSA, retirement and 529 accounts</h2>
+  <p class="muted small">Every deposit into these accounts in {{ year }}: your payroll contributions, transfers in, and employer money when the bank shows it as a deposit. Depending on the bank feed it can also include dividends, so compare with your W-2 (box 12) and Form 5498.{% if d.contributions | selectattr('account.kind', 'equalto', '529') | list %}{% if tax_state == 'NY' %} New York lets you deduct up to $5,000 of 529 contributions a year ($10,000 filing jointly) on the state return.{% elif tax_state == 'SC' %} South Carolina lets you deduct contributions to its own Future Scholar 529 plan on the state return.{% endif %}{% endif %}</p>
+  {% if d.contributions %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Account</th><th>Type</th><th>Whose</th><th class="r">Deposits</th><th class="r">Total in</th></tr></thead>
+    <tbody>
+    {% for c in d.contributions %}<tr><td>{{ c.account.name }}</td><td class="muted">{{ c.account.kind_label }}</td><td class="muted">{{ c.owner }}</td><td class="r num">{{ c.count }}</td><td class="r num">{{ c.total | money }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No accounts are marked as HSA, 401(k), IRA, Roth IRA or 529. Set each account's type on the Accounts page.</p>
+  {% endif %}
+</section>
+
+{% if d.tags %}
+<section class="card narrow">
+  <h2>Tags in {{ year }}</h2>
+  <table>
+    <tbody>
+    {% for t in d.tags %}<tr><td><a href="{{ url_for('main.tag', tag=t.tag) }}">#{{ t.tag }}</a></td><td class="r num">{{ t.count }}</td><td class="r num">{{ t.spent | money }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card narrow no-print" id="which">
+  <h2>Which categories count</h2>
+  <p class="muted small">Picked by name until you save a choice here (a "Vet" or "Gym" category isn't counted as medical).</p>
+  <form method="post" action="{{ url_for('main.year_end_categories') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    {% for kind, k in kinds.items() %}
+    <fieldset class="top-gap">
+      <legend>{{ k[0] }}</legend>
+      <div class="check-list">
+      {% for cid, label in cats %}
+        <label class="check"><input type="checkbox" name="{{ kind }}" value="{{ cid }}" {% if cid in chosen.get(kind, []) %}checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <button class="btn primary top-gap" type="submit">Save</button>
+  </form>
+</section>
+{% endblock %}

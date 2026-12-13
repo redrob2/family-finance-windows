@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card narrow">
+  <h1>Connect your Actual budget</h1>
+  <p>This app reads your budget from Actual (read-only) and builds the dashboard, alerts and plans from it. Nothing is ever changed in Actual.</p>
+  {% if current_user.is_admin %}
+  <p><a class="btn primary" href="{{ url_for('settings.actual') }}">Set up the connection</a></p>
+  {% else %}
+  <p class="muted">Ask the admin to set up the Actual connection in Settings.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,5 @@
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  <a href="{{ url_for('alerts.recurring') }}" {% if ep == 'alerts.recurring' %}aria-current="page"{% endif %}>Recurring charges</a>
+  <a href="{{ url_for('alerts.upcoming') }}" {% if ep == 'alerts.upcoming' %}aria-current="page"{% endif %}>Cash ahead</a>
+</nav>

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Ask · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Ask about your money</h1>
+  <a class="small" href="{{ url_for('ai.reports') }}">Monthly reports →</a>
+</div>
+
+{% if not enabled %}
+<section class="card narrow">
+  <h2>Claude isn't set up</h2>
+  <p class="muted">An admin can add an Anthropic API key and turn this on in Settings → Claude.</p>
+</section>
+{% else %}
+<section class="card">
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Your question
+      <textarea name="question" rows="3" maxlength="2000" required placeholder="e.g. Why was October higher than usual?">{{ request.form.get('question', '') if not answer else '' }}</textarea>
+    </label>
+    <div class="row wrap">
+      <button class="btn primary" type="submit" data-busy="Thinking…">Ask</button>
+      <span class="muted small">Claude sees a summary of your numbers (totals, categories, account types, rounded balances), not account names or numbers. It usually takes 10–30 seconds.</span>
+    </div>
+  </form>
+  <div class="examples">
+    {% for e in examples %}<button type="button" class="chip" data-fill="question">{{ e }}</button>{% endfor %}
+  </div>
+</section>
+
+{% if answer %}
+<section class="card answer">
+  <div class="muted small">You asked: {{ answer.question }}</div>
+  <div class="answer-text">{{ answer.answer }}</div>
+</section>
+{% endif %}
+
+{% if recent %}
+<section class="card">
+  <h2>Recent questions</h2>
+  {% for q in recent %}{% if not answer or q.id != answer.id %}
+  <details class="qa">
+    <summary>{{ q.question | truncate(110) }} <span class="muted small">· {{ q.user.display_name if q.user else '' }}, {{ q.created_at | local_time }}</span></summary>
+    <div class="answer-text">{{ q.answer }}</div>
+  </details>
+  {% endif %}{% endfor %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

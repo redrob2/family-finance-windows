@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Scenarios · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+{% include 'plan/_tabs.html' %}
+
+<section class="card">
+  <h2>When to start Social Security</h2>
+  {% if grid %}
+  <p class="muted small">The chance your money lasts for each combination of starting ages, with everything else in your plan unchanged. Starting later means a bigger check for life (and a bigger survivor benefit for whoever lives longer), but more years drawing on savings first. Each cell is {{ 500 }} simulated markets, so differences of a point or two are noise.</p>
+  <div class="table-wrap">
+  <table class="num compare ss-grid">
+    {% if grid.people | length == 2 %}
+    <thead>
+      <tr><th></th><th colspan="{{ grid.ages | length }}" class="c">{{ grid.people[1] }} starts at</th></tr>
+      <tr><th>{{ grid.people[0] }} starts at</th>{% for a in grid.ages %}<th>{{ a }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {% for row in grid.rows %}
+      <tr><th>{{ row.age }}</th>
+        {% for c in row.cells %}<td class="{{ 'best' if c.best }} {{ 'current' if c.current }}">{{ '%.0f' | format(c.success * 100) }}%{% if c.current %} <span class="tag">now</span>{% endif %}{% if c.best %} <span class="tag conf-high">highest</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+    {% else %}
+    <thead><tr><th>{{ grid.people[0] }} starts at</th><th>Chance it lasts</th></tr></thead>
+    <tbody>
+    {% for row in grid.rows %}{% set c = row.cells[0] %}
+      <tr><th>{{ row.age }}</th><td class="{{ 'best' if c.best }} {{ 'current' if c.current }}">{{ '%.0f' | format(c.success * 100) }}%{% if c.current %} <span class="tag">now</span>{% endif %}{% if c.best %} <span class="tag conf-high">highest</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+    {% endif %}
+  </table>
+  </div>
+  {% if not grid.current_listed %}<p class="muted small">Your plan has {% for p in grid.people %}{{ p }} starting at {{ grid.current[loop.index0] }}{{ ' and ' if not loop.last }}{% endfor %}, which isn't one of the ages shown.</p>{% endif %}
+  <p class="muted small">This looks only at whether the money lasts to your plan-to ages. Health, wanting the money sooner, and a spouse's needs matter too. Change the ages under Your details → Retirement income.</p>
+  {% else %}
+  <p class="muted">Enter a Social Security estimate under Your details to compare starting ages.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Roth conversions</h2>
+  {% if roth %}
+  <p class="muted small">Moving money from pre-tax accounts (401(k), traditional IRA) to Roth means paying income tax on it now so it grows and comes out tax-free later, and so required withdrawals from age 73–75 are smaller. This compares converting the same amount every year from {{ roth.window[0] }} to {{ roth.window[1] }}: after you've both stopped working and before withdrawals are required. The tax on each conversion is paid from taxable savings when there are any, otherwise out of the converted money.</p>
+  <div class="table-wrap">
+  <table class="num compare">
+    <thead><tr><th>Convert each year</th><th>Chance it lasts</th><th>Typical tax in retirement</th><th>Typically left at the end</th><th>…of which pre-tax</th><th>…of which Roth</th></tr></thead>
+    <tbody>
+    {% for r in roth.rows %}
+      <tr>
+        <td>{{ 'Nothing (your plan)' if not r.amount else (r.amount * 100) | money(false) }}</td>
+        <td>{{ '%.0f' | format(r.success * 100) }}%</td>
+        <td>{{ (r.tax * 100) | round | int | money(false) }}</td>
+        <td>{{ (r.end * 100) | round | int | money(false) }}</td>
+        <td>{{ (r.end_pre * 100) | round | int | money(false) }}</td>
+        <td>{{ (r.end_roth * 100) | round | int | money(false) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">"Typical" is the middle outcome of 1,000 simulated markets, in today's dollars. Tax in retirement includes federal and state income tax{% if profile.household.medicare %}, Medicare income surcharges{% endif %}{% if profile.household.aca %} and lost marketplace subsidies{% endif %}, from the first year nobody works. Pre-tax money left at the end still has income tax due on it (by you or your heirs); Roth money doesn't. Not included: the 10-year rule for heirs, future tax-law changes, or converting different amounts each year to fill a tax bracket. A tax professional can check a conversion against your actual return.</p>
+  {% else %}
+  <p class="muted">Nothing to compare: there's no pre-tax balance, or no years between retiring and required withdrawals.</p>
+  {% endif %}
+</section>
+{% endblock %}
